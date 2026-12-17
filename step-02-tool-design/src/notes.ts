@@ -5,15 +5,17 @@ import { z } from "zod";
 export const tagSchema = z.enum(["call", "meeting", "follow_up", "other"]);
 
 // Matches the IDs made by newId() below, so a made-up ID is refused before we look in the store.
-export const noteIdSchema = z.string().regex(/^\d{13}-[0-9a-f]{8}$/);
+export const noteIdSchema = z
+  .string()
+  .regex(/^\d{13}-[0-9a-f]{8}$/, "This is not a note ID. Call list_notes and copy the ID exactly as shown there.");
 
-const noteSummarySchema = z.object({
+export const noteSummarySchema = z.object({
   id: noteIdSchema,
   title: z.string(),
   tag: tagSchema,
   createdAt: z.string(),
 });
-const noteSchema = noteSummarySchema.extend({ body: z.string() });
+export const noteSchema = noteSummarySchema.extend({ body: z.string() });
 
 export type Tag = z.infer<typeof tagSchema>;
 export type NoteSummary = z.infer<typeof noteSummarySchema>;
@@ -42,11 +44,11 @@ export async function getNote(id: string): Promise<Note | null> {
   return saved === null ? null : noteSchema.parse(saved);
 }
 
-// Returns false when there was no such note, because KV itself stays silent about that.
-export async function deleteNote(id: string): Promise<boolean> {
-  if ((await getNote(id)) === null) return false;
-  await env.NOTES.delete(KEY_PREFIX + id);
-  return true;
+// Returns the deleted note, or null when there was no such note, because KV itself stays silent about that.
+export async function deleteNote(id: string): Promise<Note | null> {
+  const note = await getNote(id);
+  if (note !== null) await env.NOTES.delete(KEY_PREFIX + id);
+  return note;
 }
 
 // Looks at the newest 1,000 notes, the most KV returns in one call. That is plenty for this step.

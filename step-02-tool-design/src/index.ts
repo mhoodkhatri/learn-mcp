@@ -1,11 +1,33 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { createNote, deleteNote, getNote, listNotes, noteIdSchema, tagSchema } from "./notes.ts";
+import {
+  createNote,
+  deleteNote,
+  getNote,
+  listNotes,
+  noteIdSchema,
+  noteSchema,
+  noteSummarySchema,
+  tagSchema,
+} from "./notes.ts";
 
 const idInput = noteIdSchema.describe(
   "The note's ID, copied exactly from list_notes or create_note, for example '8202500000000-1a2b3c4d'",
 );
+
+// An error the model can act on: what went wrong, then what to do next.
+function noteNotFound(id: string) {
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text: `No note has the ID ${id}. It may have been deleted. Call list_notes to see the notes that exist and their IDs.`,
+      },
+    ],
+  };
+}
 
 // The handler calls this factory for every request, so no two requests share a server.
 function createServer() {
@@ -21,12 +43,17 @@ function createServer() {
         tag: tagSchema.optional().describe("Only return notes with this tag. Leave out for all notes."),
         limit: z.number().int().min(1).max(50).default(10).describe("The most notes to return, 1 to 50"),
       }),
+      outputSchema: z.object({
+        notes: z.array(noteSummarySchema),
+        total: z.number().int().describe("How many notes match, including any not returned"),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ tag, limit }) => {
       const { notes, total } = await listNotes({ tag, limit });
       const lines = notes.map((note) => `- ${note.title} [${note.tag}] ${note.createdAt} (id: ${note.id})`);
       const text = [`Showing ${notes.length} of ${total} notes.`, ...lines].join("\n");
-      return { content: [{ type: "text", text }] };
+      return { content: [{ type: "text", text }], structuredContent: { notes, total } };
     },
   );
 
@@ -37,12 +64,14 @@ function createServer() {
       description:
         "Read one saved account note in full, including its body text. Use this when you already have the note's ID; to find the ID, use list_notes.",
       inputSchema: z.object({ id: idInput }),
+      outputSchema: noteSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ id }) => {
       const note = await getNote(id);
-      if (!note) return { isError: true, content: [{ type: "text", text: "Note not found." }] };
+      if (!note) return noteNotFound(id);
       const text = `${note.title} [${note.tag}] ${note.createdAt}\n\n${note.body}`;
-      return { content: [{ type: "text", text }] };
+      return { content: [{ type: "text", text }], structuredContent: note };
     },
   );
 
@@ -69,10 +98,16 @@ function createServer() {
           "The kind of note: 'call' for a phone call, 'meeting' for a visit or meeting, 'follow_up' for something still to do, 'other' for anything else",
         ),
       }),
+      outputSchema: noteSchema,
+      // It only adds a note, so nothing can be lost.
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async (input) => {
       const note = await createNote(input);
-      return { content: [{ type: "text", text: `Saved "${note.title}" (id: ${note.id}).` }] };
+      return {
+        content: [{ type: "text", text: `Saved "${note.title}" (id: ${note.id}).` }],
+        structuredContent: note,
+      };
     },
   );
 
@@ -83,11 +118,17 @@ function createServer() {
       description:
         "Permanently delete one saved account note. This cannot be undone. Use this only when the user asks to delete or remove a note; to find its ID, use list_notes.",
       inputSchema: z.object({ id: idInput }),
+      outputSchema: z.object({ deleted: noteSummarySchema }),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     async ({ id }) => {
-      const deleted = await deleteNote(id);
-      if (!deleted) return { isError: true, content: [{ type: "text", text: "Note not found." }] };
-      return { content: [{ type: "text", text: `Deleted note ${id}.` }] };
+      const note = await deleteNote(id);
+      if (!note) return noteNotFound(id);
+      const { body, ...deleted } = note;
+      return {
+        content: [{ type: "text", text: `Deleted "${note.title}" (id: ${id}).` }],
+        structuredContent: { deleted },
+      };
     },
   );
 
