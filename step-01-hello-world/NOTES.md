@@ -48,6 +48,6 @@ Signing in is needed only once. A new Cloudflare account also needs a `workers.d
 
 ## Reflection
 
-- What I learned:
-- What was hard and how I got past it:
-- What I will learn next on my own:
+- What I learned: An MCP server offers tools that Claude and ChatGPT can call over the internet, and the model chooses a tool by reading its name and description.
+- What was hard and how I got past it: The MCP server code was hard for me, especially keywords like the Zod schema, what the MCP handler does, and how a new MCP server starts for each request. Comparing it with Python helped. A Zod schema checks a tool's input, like a Pydantic model. The handler is created once, and for every request it calls `createServer()` to build a new server.
+- What I will learn next on my own: I will try the opposite design as an experiment on my computer. Instead of a new MCP server for each request, all users will share one server. Then I will run the 20-request test, check the output and explain what I see.
