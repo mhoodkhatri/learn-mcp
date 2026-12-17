@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "cf dev",
     "test": "vitest run",
-    "typecheck": "wrangler types && tsc",
-    "deploy": "wrangler deploy"
+    "typecheck": "cf workers types && tsc",
+    "deploy": "cf deploy",
+    "build": "cf build"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
