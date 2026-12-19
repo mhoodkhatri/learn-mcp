@@ -38,7 +38,7 @@ function createServer() {
     {
       title: "List notes",
       description:
-        "List saved account notes about customers, newest first. Use this to browse or find notes, or to get a note's ID. Returns each note's ID, title, tag and date, not its full text; to read the full text, use get_note.",
+        "Find what a customer or contact said, asked for or wants, and by when, in the user's saved account notes. Use this for questions about a person or company, or to browse notes. Lists notes newest first, with each one's ID, title, tag and date; to read the full text, use get_note.",
       inputSchema: z.object({
         tag: tagSchema.optional().describe("Only return notes with this tag. Leave out for all notes."),
         limit: z.number().int().min(1).max(50).default(10).describe("The most notes to return, 1 to 50"),
@@ -62,7 +62,7 @@ function createServer() {
     {
       title: "Read a note",
       description:
-        "Read one saved account note in full, including its body text. Use this when you already have the note's ID; to find the ID, use list_notes.",
+        "Read what a customer or contact said, asked for or wants, and by when, from one saved account note in full. Use this when you already have the note's ID; to find the ID, use list_notes.",
       inputSchema: z.object({ id: idInput }),
       outputSchema: noteSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
