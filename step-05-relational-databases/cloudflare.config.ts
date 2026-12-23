@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => ({
       // Signs sessions and sign-in links. The value is set outside the code:
       // .dev.vars locally, `cf workers secrets update` once deployed.
       BETTER_AUTH_SECRET: bindings.secret(),
+      // The Neon connection string for the business data. It contains a password, so it is a secret too.
+      DATABASE_URL: bindings.secret(),
     },
   },
 }));

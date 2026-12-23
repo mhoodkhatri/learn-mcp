@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "vite.config.ts", "vitest.config.ts", "cloudflare.config.ts", "auth.schema.ts", ".cloudflare/types"]
+  "include": ["src", "test", "scripts", "vite.config.ts", "vitest.config.ts", "cloudflare.config.ts", "auth.schema.ts", ".cloudflare/types"]
 }
