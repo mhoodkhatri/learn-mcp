@@ -1,12 +1,38 @@
 # Step 05 notes: Relational Databases and Normal Forms with Neon
 
 Live server: https://learn-mcp-step-05.m-hoodkhatri7.workers.dev/mcp
-Route:
-Hours: total
+Route: On my own (also learning in FDE-102 with Sir Junaid Shaukat)
+Hours: total 12 (about 6 understanding the concepts with the help of AI, and about 6 building and testing)
 
 ## What I built and how to run it
 
+In step 04 my server could sign people in, but it only held simple notes. In this step it got a real business database on Neon Postgres, and the notes tools were replaced by sales tools:
+
+- **A clean sales database.** I started from one messy spreadsheet table and split it into five tables, one normal form at a time.
+- `describe_schema` tells the model which tables, columns and keys exist.
+- `answer_business_question` answers one of ten fixed questions, such as best customers or monthly revenue. The model picks a question; it can never send its own SQL.
+- `compare_designs` asks the old spreadsheet and the new tables the same question and shows where the spreadsheet goes wrong.
+- **Sign-in stays in D1.** Every sales query is limited to the company in the verified token.
+
+To run it, from inside the step folder:
+
+```powershell
+npm install
+npm run migrate
+npm run dev
+npm test
+```
+
+`npm run migrate` builds the tables on my `step-05-dev` branch, and `npm run migrate:step` does the same on the live `step-05` branch. A new company starts empty, so `npm run seed -- <company id>` copies the sample sales into it (`seed:step` for the live branch).
+
+`npm test` runs 51 tests and needs an internet connection, because it uses a real Neon branch. Secrets live in `.dev.vars`, `.dev.vars.production` and `.dev.vars.neon-test`, all git-ignored.
+
 ## My decisions
+
+- **Three Neon branches.** `step-05` is for the live server, `step-05-dev` is for my experiments, and `step-05-test` is for the tests. A mistake while practising can't break the live data.
+- **The notes code was removed from step 05.** It still exists in step 04. The step replaces notes with sales, so keeping both would only confuse the model.
+- **Categories got their own table,** although 3NF doesn't strictly need it, so each category name is spelled in one place.
+- **I left out a total in `answer_business_question`.** See "What I noticed" below.
 
 ## The walkthrough: from one messy table to 3NF
 
@@ -83,12 +109,21 @@ erDiagram
     }
 ```
 
+## Testing in Claude and ChatGPT
+
+I asked both apps the same five questions: how the database is organised, who bought the most last month, the best selling products, which customers stopped buying, and why the old spreadsheet showed two cities for Karachi Foods. Both found the same facts.
+
+- `claude.png` and `chatgpt.png` each show part of the schema explanation and a business answer.
+- `claude-1` to `claude-5` and `chatgpt-1` to `chatgpt-5` show the five questions, one each.
+
+**What I noticed:** when ChatGPT listed the customers who stopped buying, the list was right, but it tried to add up their revenue itself and showed "PKR 677,?". The real sum is Rs 678,005. My tool sends the rows without a total. The step doesn't ask for one, so I left it, but a better version would do the sum on the server.
+
 ## Practice
 
 Practice:
 
 ## Reflection
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: Why one big spreadsheet table causes wrong answers, and how to fix it by keeping each fact in one place. I saw it in my own data: Karachi Foods had two cities because its city was typed again on every row. I also learned that a migration is a numbered file that changes the database step by step, and that every row carries its company's ID, so one company never sees another company's sales.
+- What was hard, and how I got past it: 1NF, 2NF and 3NF, migrations and Neon branches were all completely new to me. I spent about 6 hours understanding them with AI, one idea at a time, and looked at the real rows in my own tables. The tests also kept failing at random with "Connection terminated". The cause was my internet connection dropping the link to the database, not my code: after I changed my connection, the tests passed every time.
+- What I will learn next on my own: I will go deeper into normalization, and learn more about TypeScript and how to write tests.
