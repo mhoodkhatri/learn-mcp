@@ -1,7 +1,6 @@
-import { Client } from "pg";
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { readFromDb } from "../src/db.ts";
+import { writeToTestDb } from "./write-db.ts";
 
 // Worked out from the spreadsheet file with a separate script, not with our SQL.
 // If a migration loses, repeats or mixes up a line, these no longer match.
@@ -96,27 +95,15 @@ it("3NF: gives Karachi Foods one city, the one on its latest order", async () =>
   expect(rows).toEqual([{ city: "Lahore" }]);
 });
 
-// The next two tests try to break the rules, so they need a connection that may write.
-// It reaches only this run's own test database, and each attempt is refused.
-async function tryToWrite(sql: string): Promise<void> {
-  const db = new Client({ connectionString: env.DATABASE_URL });
-  db.on("error", (error) => console.error("Test connection dropped:", error.message));
-  try {
-    await db.connect();
-    await db.query(sql);
-  } finally {
-    await db.end();
-  }
-}
-
+// The next two tests try to break the rules, and each attempt is refused.
 it("3NF: refuses an order that points at another company's customer", async () => {
-  const attempt = tryToWrite(`
+  const attempt = writeToTestDb((db) => db.query(`
     INSERT INTO orders (org_id, order_number, customer_id, order_date)
-    SELECT 'org_other', 1, customer_id, '2026-12-01' FROM customers WHERE org_id = 'org_demo' LIMIT 1`);
+    SELECT 'org_other', 1, customer_id, '2026-12-01' FROM customers WHERE org_id = 'org_demo' LIMIT 1`));
   await expect(attempt).rejects.toThrow("violates foreign key constraint");
 });
 
 it("3NF: refuses to delete a customer who still has orders", async () => {
-  const attempt = tryToWrite("DELETE FROM customers WHERE org_id = 'org_demo' AND name = 'Karachi Foods'");
+  const attempt = writeToTestDb((db) => db.query("DELETE FROM customers WHERE org_id = 'org_demo' AND name = 'Karachi Foods'"));
   await expect(attempt).rejects.toThrow("violates foreign key constraint");
 });

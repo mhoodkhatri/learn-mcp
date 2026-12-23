@@ -1,20 +1,9 @@
-import { Client } from "pg";
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { copySampleData } from "../scripts/seed-company.ts";
 import { readFromDb } from "../src/db.ts";
+import { writeToTestDb } from "./write-db.ts";
 
-// Copying needs a connection that may write. It reaches only this run's own test database.
-async function copyInto(orgId: string) {
-  const db = new Client({ connectionString: env.DATABASE_URL });
-  db.on("error", (error) => console.error("Test connection dropped:", error.message));
-  try {
-    await db.connect();
-    return await copySampleData(db, orgId);
-  } finally {
-    await db.end();
-  }
-}
+const copyInto = (orgId: string) => writeToTestDb((db) => copySampleData(db, orgId));
 
 async function revenueOf(orgId: string) {
   const { rows } = await readFromDb((db) =>

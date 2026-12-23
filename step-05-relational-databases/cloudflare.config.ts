@@ -10,9 +10,6 @@ export default defineConfig(({ mode }) => ({
     compatibilityDate: "2026-12-23",
     entrypoint,
     env: {
-      // Placeholder: the notes tools are removed later in this step, so no online store exists for them.
-      // Local runs and tests use a local store. Remove this binding before the first deploy.
-      NOTES: bindings.kv({ id: "placeholder-notes-removed-in-step-05" }),
       // The sign-in database: users, sessions, companies, members and registered apps.
       // Better Auth reads and writes it as env.AUTH_DB. Business data never goes here.
       AUTH_DB: bindings.d1({ id: "d15aeabf-0437-4418-a78c-1d784ff2f5ce" }),

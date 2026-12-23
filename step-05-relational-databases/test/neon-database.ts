@@ -23,13 +23,26 @@ export default async function setup() {
 
   // Our own generated name (see vitest.config.ts), never outside input, so it is safe inside the SQL.
   const name = new URL(testUrl).pathname.slice(1);
-  const branch = await connect(directUrl(branchUrl));
-  await branch.query(`CREATE DATABASE ${name}`);
-
-  const removeDatabase = async () => {
-    await branch.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-    await branch.end();
+  // Each job opens its own short connection. One left waiting through the whole run can drop, and then the cleanup fails.
+  const onBranch = async (work: (branch: Client) => Promise<unknown>) => {
+    const branch = await connect(directUrl(branchUrl));
+    try {
+      await work(branch);
+    } finally {
+      await branch.end();
+    }
   };
+  const removeDatabase = () => onBranch((branch) => branch.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));
+
+  await onBranch(async (branch) => {
+    // Remove databases that a broken run left behind. The name holds the time it was made; an hour is far longer than a run.
+    const { rows } = await branch.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname ~ '^learn_mcp_test_[0-9]+$'");
+    for (const { datname } of rows) {
+      const madeAt = Number(datname.replace("learn_mcp_test_", ""));
+      if (Date.now() - madeAt > 60 * 60 * 1000) await branch.query(`DROP DATABASE IF EXISTS ${datname} WITH (FORCE)`);
+    }
+    await branch.query(`CREATE DATABASE ${name}`);
+  });
 
   try {
     const db = await connect(testUrl);

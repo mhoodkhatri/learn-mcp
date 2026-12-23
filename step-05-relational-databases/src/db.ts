@@ -1,5 +1,11 @@
-import { Client } from "pg";
+import { Client, types } from "pg";
 import { env, waitUntil } from "cloudflare:workers";
+
+// How pg hands two kinds of value to our code:
+// - Totals and counts are "bigint" in Postgres, and pg returns those as text. We want numbers.
+// - Dates become JavaScript dates, which can shift by a day between time zones. We keep '2026-11-28' as it is.
+types.setTypeParser(types.builtins.INT8, Number);
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
 /**
  * Opens a connection to the business database (Neon), runs `work`, and always closes the connection.

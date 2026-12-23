@@ -68,7 +68,7 @@ ${script}
 export function signInPage(): Response {
   return page(
     "Sign in",
-    `<h1 id="heading">Sign in to Stockroom notes</h1>
+    `<h1 id="heading">Sign in to Stockroom sales</h1>
 <form id="form">
   <div id="name-field" hidden><label for="name">Your name</label><input id="name" autocomplete="name"></div>
   <label for="email">Email</label><input id="email" type="email" required autocomplete="email">
@@ -84,7 +84,7 @@ document.getElementById("toggle").addEventListener("click", () => {
   creating = !creating;
   document.getElementById("name-field").hidden = !creating;
   document.getElementById("name").required = creating;
-  document.getElementById("heading").textContent = creating ? "Create your account" : "Sign in to Stockroom notes";
+  document.getElementById("heading").textContent = creating ? "Create your account" : "Sign in to Stockroom sales";
   document.getElementById("submit").textContent = creating ? "Create account" : "Sign in";
   document.getElementById("toggle").textContent = creating ? "Already have an account? Sign in" : "New here? Create an account";
 });
@@ -135,8 +135,8 @@ load().catch(showError);`,
 export function consentPage(): Response {
   return page(
     "Allow access",
-    `<h1>Allow <span id="client">this app</span> to use your notes?</h1>
-<p class="muted">It will act as you, in the company you chose, and can read, add and delete your notes. After you allow it, you will return to <strong id="redirect">the app</strong>.</p>
+    `<h1>Allow <span id="client">this app</span> to see your company's sales?</h1>
+<p class="muted">It will act as you, in the company you chose, and can read your company's sales and, if you are an admin, its list of members. It can't change anything. After you allow it, you will return to <strong id="redirect">the app</strong>.</p>
 <p>It asked for:</p>
 <ul id="scopes"></ul>
 <button type="button" id="allow">Allow</button>
