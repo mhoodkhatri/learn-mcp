@@ -1,0 +1,32 @@
+import { bindings, defineConfig } from "cf/config";
+// Importing the Worker (not just naming its file) lets TypeScript see what it exports.
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+// A function, so the config can tell local development (and tests) from a real deploy.
+export default defineConfig(({ mode }) => ({
+  worker: {
+    name: "learn-mcp-step-05",
+    // The day this step was created, in UTC. Cloudflare rejects a date in the future.
+    compatibilityDate: "2026-12-23",
+    entrypoint,
+    env: {
+      // Placeholder: the notes tools are removed later in this step, so no online store exists for them.
+      // Local runs and tests use a local store. Remove this binding before the first deploy.
+      NOTES: bindings.kv({ id: "placeholder-notes-removed-in-step-05" }),
+      // The sign-in database: users, sessions, companies, members and registered apps.
+      // Better Auth reads and writes it as env.AUTH_DB. Business data never goes here.
+      AUTH_DB: bindings.d1({ id: "d15aeabf-0437-4418-a78c-1d784ff2f5ce" }),
+      // This server's public address, used in sign-in links and as the token issuer.
+      // In `npm run dev` and the tests it is the local address instead, because sign-in links must
+      // point back to the server the browser is really talking to.
+      BETTER_AUTH_URL: bindings.text(
+        mode === "development" || mode === "test"
+          ? "http://localhost:5173"
+          : "https://learn-mcp-step-05.m-hoodkhatri7.workers.dev",
+      ),
+      // Signs sessions and sign-in links. The value is set outside the code:
+      // .dev.vars locally, `cf workers secrets update` once deployed.
+      BETTER_AUTH_SECRET: bindings.secret(),
+    },
+  },
+}));
