@@ -37,7 +37,8 @@ export default defineConfig({
   test: {
     globalSetup: ["./test/neon-database.ts"],
     setupFiles: ["./test/setup.ts"],
-    // The first test also starts the Worker, which now loads Better Auth, so allow more than the 5-second default.
-    testTimeout: 30_000,
+    // Much more than the 5-second default: the first test also starts the Worker, and the database tests
+    // connect to Neon over the internet, which can take over 10 seconds on a slow network.
+    testTimeout: 60_000,
   },
 });

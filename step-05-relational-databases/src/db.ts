@@ -9,7 +9,7 @@ import { env, waitUntil } from "cloudflare:workers";
  * refuses any INSERT, UPDATE or DELETE, even if one of our queries had a mistake.
  */
 export async function readFromDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  const db = new Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 10_000 });
+  const db = new Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 20_000 });
 
   // If the connection drops, pg emits an "error" event. With no listener, that would crash the request.
   // We log only the message, never the connection string, because that holds the password.
