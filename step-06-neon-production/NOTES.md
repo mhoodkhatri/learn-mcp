@@ -1,12 +1,12 @@
 # Step 06 notes: Production Data Tools on Neon
 
 Live server: https://learn-mcp-step-06.m-hoodkhatri7.workers.dev/mcp
-Route: TODO
-Hours: TODO
+Route: On my own (also learning in FDE-102 with Sir Junaid Shaukat)
+Hours: about 8 hours learning, about 5 hours building, total about 13
 
 ## What I built and how to run it
 
-TODO (in my own words)
+In step 05 my server could only read sales data. In step 06 it became ready for many users. It connects to Neon through Hyperdrive, which keeps database connections open and shares them. It can show orders page by page, summarise sales and create an order. Creating an order is one transaction, so either everything is saved or nothing is. Row-level security makes the database itself keep each company's data separate.
 
 To run it, from inside the step folder:
 
@@ -21,7 +21,10 @@ npm test
 
 ## My decisions
 
-TODO (in my own words)
+- Every member of a company can create orders, not only admins.
+- Hyperdrive caching is off. A saved answer could be old, and it must never reach the wrong company.
+- The server uses the limited `sales_connector` role, never the owner role.
+- I created the Neon branches, changed the pooling setting, handled the secrets and deployed the server by hand, because I am new and want to learn how it is done. Claude wrote the code with me, and ran the tests and the database migrations after I approved them. From the next step I plan to use the Neon connector.
 
 ## Which check catches which planted bug
 
@@ -61,6 +64,6 @@ Practice: TODO
 
 ## Reflection
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: how to move an app that works just for me to an app that serves many users and companies safely.
+- What was hard, and how I got past it: honestly, all the concepts were hard: Hyperdrive, pooling, transactions, why caching is off, row-level security and database roles. I got past it by studying first, doing the setup by hand and asking questions until it was clear. I enjoyed learning it.
+- What I will learn next on my own: I will go back to OAuth (step 04) and the database work (steps 05 and 06), and connect them, because they are the backbone of the project.
