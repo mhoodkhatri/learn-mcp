@@ -80,7 +80,7 @@ it("shows where the old spreadsheet goes wrong", async () => {
   expect(byProduct.differences).toContainEqual({ name: "Laundry Detergent 2kg; Hand Wash 500ml", flat: 0, normalized: 0 });
 });
 
-it("offers only read-only tools", async () => {
+it("marks every tool as read-only except create_order", async () => {
   const response = await exports.default.fetch("http://localhost/mcp", {
     method: "POST",
     headers: {
@@ -92,7 +92,8 @@ it("offers only read-only tools", async () => {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
   });
   const line = (await response.text()).split("\n").find((text) => text.startsWith("data: "));
-  const { tools } = JSON.parse(line!.slice("data: ".length)).result as { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
-  expect(tools.map((tool) => tool.name).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
-  expect(tools.every((tool) => tool.annotations.readOnlyHint)).toBe(true);
+  const { tools } = JSON.parse(line!.slice("data: ".length)).result as { tools: { name: string; annotations: Record<string, boolean> }[] };
+  expect(tools.map((tool) => tool.name).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
+  expect(tools.filter((tool) => !tool.annotations.readOnlyHint).map((tool) => tool.name)).toEqual(["create_order"]);
+  expect(tools.find((tool) => tool.name === "create_order")!.annotations).toMatchObject({ destructiveHint: false, idempotentHint: false });
 });

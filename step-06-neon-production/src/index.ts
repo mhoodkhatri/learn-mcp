@@ -6,7 +6,8 @@ import { z } from "zod";
 import { auth, MCP_RESOURCE } from "./auth.ts";
 import { type Caller, resolveCaller } from "./caller.ts";
 import { compareDesigns, compareOutput, comparisonSchema } from "./compare.ts";
-import { readFromDb } from "./db.ts";
+import { createOrder, createOrderInput, createOrderOutput, OrderProblem } from "./create-order.ts";
+import { readFromDb, writeToDb } from "./db.ts";
 import { listCompanyMembers, memberSchema } from "./members.ts";
 import { listOrders, listOrdersOutput, readCursor } from "./orders.ts";
 import { consentPage, selectCompanyPage, signInPage } from "./pages.ts";
@@ -29,15 +30,18 @@ function periodError({ from, to }: { from?: string; to?: string }) {
   return from && to && from > to ? errorResult(`from (${from}) is after to (${to}). Swap the two dates and try again.`) : null;
 }
 
+/** A tool reply: structured content for the model, and the same as JSON text for apps that only read text. */
+function dataResult<T extends Record<string, unknown>>(data: T) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data };
+}
+
 /**
- * Runs a sales query and turns its result into a tool reply. The data goes to the model as
- * structured content, and as JSON text for apps that only read text.
+ * Runs a sales query and turns its result into a tool reply.
  * If the database fails, the model gets an error it can act on, and the details stay in our logs.
  */
 async function salesReply<T extends Record<string, unknown>>(work: (db: Client) => Promise<T>) {
   try {
-    const data = await readFromDb(work);
-    return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data };
+    return dataResult(await readFromDb(work));
   } catch (error) {
     console.error("Sales query failed:", (error as Error).message);
     return errorResult("The sales database could not answer just now. Wait a few seconds and try once more. If it fails again, tell the user the sales data is unavailable; do not guess an answer.");
@@ -112,6 +116,30 @@ function createServer(context: McpRequestContext) {
         return errorResult("That cursor isn't valid. Use next_cursor exactly as the last page gave it, or leave cursor out to start from the first page.");
       }
       return periodError(input) ?? salesReply((db) => listOrders(db, caller.orgId, input, after));
+    },
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      title: "Create an order",
+      description:
+        "Save a new sales order for the user's company. Use this only when the user asks to record or place an order. Before calling, make sure the user has told you the customer, each product and each quantity; ask for anything missing instead of guessing. You can't set prices: today's price of each product is used, and the reply shows it. The customer and products must already exist. Each call saves another order, so never repeat a call that succeeded. If it returns an error about the request, nothing was saved: fix it and call again.",
+      inputSchema: createOrderInput,
+      outputSchema: createOrderOutput,
+      // It adds a record and never changes or removes one, so it isn't destructive. Calling it twice makes two orders, so it isn't idempotent.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    // Any member of the company may record an order, so there is no role check here.
+    async (input) => {
+      try {
+        return dataResult(await writeToDb((db) => createOrder(db, caller.orgId, input)));
+      } catch (error) {
+        if (error instanceof OrderProblem) return errorResult(`The order was not saved. ${error.message}`);
+        console.error("Creating an order failed:", (error as Error).message);
+        // The connection may have dropped just after saving, so we can't promise that nothing was saved.
+        return errorResult("The sales database had a problem, and the order may or may not have been saved. Before trying again, use list_orders for this customer to see if it is there, so the order isn't saved twice.");
+      }
     },
   );
 

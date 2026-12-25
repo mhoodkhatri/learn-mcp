@@ -2,6 +2,7 @@
 // It makes a brand new, empty database on the Neon test branch, applies our migrations to it,
 // and deletes it at the end. It never changes a database that already existed.
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { Client, escapeLiteral } from "pg";
 import { applyMigrations, directUrl } from "../scripts/migrate.ts";
 
@@ -10,6 +11,17 @@ const connect = async (connectionString: string) => {
   db.on("error", (error) => console.error("Test database connection dropped:", error.message));
   await db.connect();
   return db;
+};
+
+/** Whether this login works. Any problem except a refused password is passed on. */
+const canLogIn = async (connectionString: string) => {
+  try {
+    await (await connect(connectionString)).end();
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code === "28P01") return false; // Postgres's code for a wrong password
+    throw error;
+  }
 };
 
 export default async function setup() {
@@ -53,8 +65,13 @@ export default async function setup() {
       const db = await connect(testUrl);
       try {
         await applyMigrations(db, join(import.meta.dirname, "..", "db", "migrations"));
-        const password = decodeURIComponent(new URL(connectorUrl).password);
-        await db.query(`ALTER ROLE sales_connector PASSWORD ${escapeLiteral(password)}`);
+        // The password stays the same on this branch, so normally the login already works. Setting it again
+        // each time would make Neon refuse logins for a moment, also in a test run beside this one.
+        if (!(await canLogIn(connectorUrl))) {
+          const password = decodeURIComponent(new URL(connectorUrl).password);
+          await db.query(`ALTER ROLE sales_connector PASSWORD ${escapeLiteral(password)}`);
+          for (let tries = 0; tries < 15 && !(await canLogIn(connectorUrl)); tries++) await setTimeout(1000);
+        }
       } finally {
         await db.end();
       }
