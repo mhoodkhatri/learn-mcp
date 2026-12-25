@@ -16,10 +16,14 @@ const TABLES: [table: string, columns: string][] = [
   ["order_items", "order_id, product_id, quantity, unit_price"],
 ];
 
+/** Row-level security shows and saves rows of one company at a time: the one set here, until the transaction ends. */
+const actAs = (db: Client, orgId: string) => db.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+
 /** Copies the sample data into `orgId`, all of it or none of it, and returns how many rows each table got. */
 export async function copySampleData(db: Client, orgId: string): Promise<Record<string, number>> {
   await db.query("BEGIN");
   try {
+    await actAs(db, orgId);
     // Never mix sample rows into a company that already has sales.
     const { rows } = await db.query("SELECT 1 FROM customers WHERE org_id = $1 LIMIT 1", [orgId]);
     if (rows.length > 0) throw new Error("This company already has data, so nothing was copied.");
@@ -29,9 +33,13 @@ export async function copySampleData(db: Client, orgId: string): Promise<Record<
       // The IDs can stay the same, because the company is part of every key:
       // customer 2 of the demo company and customer 2 of yours are different rows.
       // Table and column names come from the fixed list above; the company is passed as a parameter.
+      // One query can't work for two companies, so we read as the demo company, then save as the new one.
+      await actAs(db, DEMO);
+      const sample = await db.query<{ rows: unknown }>(`SELECT json_agg(t) AS rows FROM (SELECT ${columns} FROM ${table} WHERE org_id = $1) t`, [DEMO]);
+      await actAs(db, orgId);
       const result = await db.query(
-        `INSERT INTO ${table} (org_id, ${columns}) SELECT $1, ${columns} FROM ${table} WHERE org_id = $2`,
-        [orgId, DEMO],
+        `INSERT INTO ${table} (org_id, ${columns}) SELECT $1, ${columns} FROM json_populate_recordset(NULL::${table}, $2::json)`,
+        [orgId, JSON.stringify(sample.rows[0].rows ?? [])],
       );
       copied[table] = result.rowCount ?? 0;
     }

@@ -7,7 +7,7 @@ import { auth, MCP_RESOURCE } from "./auth.ts";
 import { type Caller, resolveCaller } from "./caller.ts";
 import { compareDesigns, compareOutput, comparisonSchema } from "./compare.ts";
 import { createOrder, createOrderInput, createOrderOutput, OrderProblem } from "./create-order.ts";
-import { readFromDb, writeToDb } from "./db.ts";
+import { forTenant, safeReason } from "./db.ts";
 import { listCompanyMembers, memberSchema } from "./members.ts";
 import { listOrders, listOrdersOutput, readCursor } from "./orders.ts";
 import { consentPage, selectCompanyPage, signInPage } from "./pages.ts";
@@ -39,11 +39,11 @@ function dataResult<T extends Record<string, unknown>>(data: T) {
  * Runs a sales query and turns its result into a tool reply.
  * If the database fails, the model gets an error it can act on, and the details stay in our logs.
  */
-async function salesReply<T extends Record<string, unknown>>(work: (db: Client) => Promise<T>) {
+async function salesReply<T extends Record<string, unknown>>(caller: Caller, work: (db: Client) => Promise<T>) {
   try {
-    return dataResult(await readFromDb(work));
+    return dataResult(await forTenant(caller, work));
   } catch (error) {
-    console.error("Sales query failed:", (error as Error).message);
+    console.error("Sales query failed:", safeReason(error));
     return errorResult("The sales database could not answer just now. Wait a few seconds and try once more. If it fails again, tell the user the sales data is unavailable; do not guess an answer.");
   }
 }
@@ -74,7 +74,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: answerOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async (input) => periodError(input) ?? salesReply((db) => answerQuestion(db, caller.orgId, input)),
+    async (input) => periodError(input) ?? salesReply(caller, (db) => answerQuestion(db, caller.orgId, input)),
   );
 
   server.registerTool(
@@ -91,7 +91,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: summaryOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async (input) => periodError(input) ?? salesReply((db) => summarizeSales(db, caller.orgId, input)),
+    async (input) => periodError(input) ?? salesReply(caller, (db) => summarizeSales(db, caller.orgId, input)),
   );
 
   server.registerTool(
@@ -115,7 +115,7 @@ function createServer(context: McpRequestContext) {
       if (input.cursor !== undefined && !after) {
         return errorResult("That cursor isn't valid. Use next_cursor exactly as the last page gave it, or leave cursor out to start from the first page.");
       }
-      return periodError(input) ?? salesReply((db) => listOrders(db, caller.orgId, input, after));
+      return periodError(input) ?? salesReply(caller, (db) => listOrders(db, caller.orgId, input, after));
     },
   );
 
@@ -133,10 +133,10 @@ function createServer(context: McpRequestContext) {
     // Any member of the company may record an order, so there is no role check here.
     async (input) => {
       try {
-        return dataResult(await writeToDb((db) => createOrder(db, caller.orgId, input)));
+        return dataResult(await forTenant(caller, (db) => createOrder(db, caller.orgId, input), "READ WRITE"));
       } catch (error) {
         if (error instanceof OrderProblem) return errorResult(`The order was not saved. ${error.message}`);
-        console.error("Creating an order failed:", (error as Error).message);
+        console.error("Creating an order failed:", safeReason(error));
         // The connection may have dropped just after saving, so we can't promise that nothing was saved.
         return errorResult("The sales database had a problem, and the order may or may not have been saved. Before trying again, use list_orders for this customer to see if it is there, so the order isn't saved twice.");
       }
@@ -153,7 +153,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: schemaOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async () => salesReply((db) => describeSchema(db, caller.orgId)),
+    async () => salesReply(caller, (db) => describeSchema(db, caller.orgId)),
   );
 
   server.registerTool(
@@ -170,7 +170,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: compareOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ question }) => salesReply((db) => compareDesigns(db, caller.orgId, question)),
+    async ({ question }) => salesReply(caller, (db) => compareDesigns(db, caller.orgId, question)),
   );
 
   server.registerTool(

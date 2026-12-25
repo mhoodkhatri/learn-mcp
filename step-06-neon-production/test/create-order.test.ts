@@ -3,7 +3,7 @@ import type { Client } from "pg";
 import { beforeAll, expect, it } from "vitest";
 import { copySampleData } from "../scripts/seed-company.ts";
 import { createOrder } from "../src/create-order.ts";
-import { writeToDb } from "../src/db.ts";
+import { forTenant } from "../src/db.ts";
 import { callToolAs, signUpAndConnect, type TestUser } from "./auth-helpers.ts";
 import { asOwner } from "./owner-db.ts";
 
@@ -60,7 +60,7 @@ it("keeps nothing when saving the lines fails halfway", async () => {
           ? Reflect.get(target, key)
           : (sql: string, values?: unknown[]) => (sql.includes("INSERT INTO order_items") ? Promise.reject(new Error("the power went out")) : target.query(sql, values)),
     });
-  await expect(writeToDb((db) => createOrder(breaking(db), ayesha.orgId, { customer: "City Mart", items: [rice] }))).rejects.toThrow("the power went out");
+  await expect(forTenant(ayesha, (db) => createOrder(breaking(db), ayesha.orgId, { customer: "City Mart", items: [rice] }), "READ WRITE")).rejects.toThrow("the power went out");
   expect(await count()).toEqual(before);
 });
 

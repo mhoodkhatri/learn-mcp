@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { readFromDb } from "../src/db.ts";
+import { forTenant } from "../src/db.ts";
 import { asConnector, asOwner } from "./owner-db.ts";
 
 it("logs the server in as sales_connector, not as the owner", async () => {
-  const { rows } = await readFromDb((db) => db.query<{ name: string }>("SELECT current_user AS name"));
+  const { rows } = await forTenant({ orgId: "org_demo" }, (db) => db.query<{ name: string }>("SELECT current_user AS name"));
   expect(rows[0].name).toBe("sales_connector");
 });
 
