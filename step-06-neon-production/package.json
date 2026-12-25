@@ -9,10 +9,10 @@
     "typecheck": "cf workers types && tsc",
     "deploy": "cf deploy",
     "build": "cf build",
-    "migrate": "node --env-file=.dev.vars scripts/migrate.ts",
-    "migrate:step": "node --env-file=.dev.vars.production scripts/migrate.ts",
-    "seed": "node --env-file=.dev.vars scripts/seed-company.ts",
-    "seed:step": "node --env-file=.dev.vars.production scripts/seed-company.ts",
+    "migrate": "node --env-file=.dev.vars.owner-dev scripts/migrate.ts",
+    "migrate:step": "node --env-file=.dev.vars.owner-step scripts/migrate.ts",
+    "seed": "node --env-file=.dev.vars.owner-dev scripts/seed-company.ts",
+    "seed:step": "node --env-file=.dev.vars.owner-step scripts/seed-company.ts",
     "auth:schema": "auth generate --config auth.schema.ts --output migrations/0001_better_auth.sql"
   },
   "dependencies": {

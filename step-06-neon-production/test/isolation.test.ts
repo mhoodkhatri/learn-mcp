@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, expect, it } from "vitest";
 import { copySampleData } from "../scripts/seed-company.ts";
 import { callToolAs, signUpAndConnect, type TestUser } from "./auth-helpers.ts";
-import { writeToTestDb } from "./write-db.ts";
+import { asOwner } from "./owner-db.ts";
 
 // Two companies. Ayesha's has the sample sales. Bilal's has one sale of its own: 2 bags at Rs 50.
 let ayesha: TestUser;
@@ -10,7 +10,7 @@ let bilal: TestUser;
 beforeAll(async () => {
   ayesha = await signUpAndConnect("Ayesha");
   bilal = await signUpAndConnect("Bilal");
-  await writeToTestDb(async (db) => {
+  await asOwner(async (db) => {
     await copySampleData(db, ayesha.orgId);
     const org = [bilal.orgId];
     await db.query("INSERT INTO customers (org_id, customer_id, name, email, city) VALUES ($1, 1, 'Bilal Only Shop', 'only@bilal.example.com', 'Gwadar')", org);

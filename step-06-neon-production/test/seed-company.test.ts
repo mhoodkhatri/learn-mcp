@@ -1,12 +1,11 @@
 import { expect, it } from "vitest";
 import { copySampleData } from "../scripts/seed-company.ts";
-import { readFromDb } from "../src/db.ts";
-import { writeToTestDb } from "./write-db.ts";
+import { asOwner } from "./owner-db.ts";
 
-const copyInto = (orgId: string) => writeToTestDb((db) => copySampleData(db, orgId));
+const copyInto = (orgId: string) => asOwner((db) => copySampleData(db, orgId));
 
 async function revenueOf(orgId: string) {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ revenue: number }>("SELECT sum(unit_price * quantity)::int AS revenue FROM order_items WHERE org_id = $1", [orgId]),
   );
   return rows[0].revenue;

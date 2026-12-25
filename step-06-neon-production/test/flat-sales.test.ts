@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { readFromDb } from "../src/db.ts";
+import { asOwner } from "./owner-db.ts";
 
 it("loads a full year of sales, with orders in all 12 months", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ months: number }>(
       "SELECT count(DISTINCT date_trunc('month', order_date))::int AS months FROM staging.flat_sales WHERE org_id = $1",
       ["org_demo"],
@@ -12,7 +12,7 @@ it("loads a full year of sales, with orders in all 12 months", async () => {
 });
 
 it("has some cells that hold several products, which breaks first normal form", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ product_name: string; quantity: string }>(
       "SELECT product_name, quantity FROM staging.flat_sales WHERE org_id = $1 AND product_name LIKE '%;%'",
       ["org_demo"],
@@ -24,7 +24,7 @@ it("has some cells that hold several products, which breaks first normal form", 
 });
 
 it("gives exactly one customer two different cities, the mistake the new design must fix", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ customer_name: string }>(
       `SELECT customer_name FROM staging.flat_sales WHERE org_id = $1
        GROUP BY customer_name HAVING count(DISTINCT customer_city) > 1`,

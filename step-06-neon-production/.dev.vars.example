@@ -1,11 +1,10 @@
-# Copy this file to .dev.vars (git-ignored) and fill in real values. Never commit .dev.vars.
+# Copy this file to .dev.vars (git-ignored) and fill in a real value. Never commit .dev.vars.
 # Make a secret with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 BETTER_AUTH_SECRET=replace-with-a-long-random-value
 
-# The connection string of your Neon DEV branch (step-06-dev), for local runs and `npm run migrate`.
-# In the Neon console: pick the branch, click Connect, and leave "Connection pooling" on.
-DATABASE_URL=paste-your-neon-dev-branch-connection-string-here
-
-# Two more git-ignored files, each with one line:
-#   .dev.vars.production   DATABASE_URL=<the step-06 branch>           used by `npm run migrate:step`
-#   .dev.vars.neon-test    NEON_TEST_BRANCH_URL=<the step-06-test branch>   used by `npm test`
+# The other git-ignored files. The server never sees the owner's strings; only the scripts and tests do.
+#   .env                   how `npm run dev` reaches step-06-dev as sales_connector (see .env.example)
+#   .dev.vars.owner-dev    DATABASE_URL=<owner, step-06-dev>            used by `npm run migrate` and `seed`
+#   .dev.vars.owner-step   DATABASE_URL=<owner, step-06>                used by `npm run migrate:step` and `seed:step`
+#   .dev.vars.neon-test    NEON_TEST_BRANCH_URL=<owner, step-06-test>   used by `npm test`
+#   .dev.vars.production   BETTER_AUTH_SECRET=<another random value>    sent with the first deploy

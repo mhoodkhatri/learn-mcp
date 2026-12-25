@@ -24,8 +24,10 @@ export default defineConfig(({ mode }) => ({
       // Signs sessions and sign-in links. The value is set outside the code:
       // .dev.vars locally, `cf workers secrets update` once deployed.
       BETTER_AUTH_SECRET: bindings.secret(),
-      // The Neon connection string for the business data. It contains a password, so it is a secret too.
-      DATABASE_URL: bindings.secret(),
+      // The way to the business data: Hyperdrive, which logs in to the step-06 Neon branch as sales_connector.
+      // The password is stored inside Hyperdrive. This ID only names the setup, so it isn't a secret.
+      // `npm run dev` and the tests skip Hyperdrive and use the connection string in .env or from vitest.config.ts.
+      HYPERDRIVE: bindings.hyperdrive({ id: "14fca9cb9cdd4ab99856e7201d423b32" }),
     },
   },
 }));

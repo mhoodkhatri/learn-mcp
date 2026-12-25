@@ -1,11 +1,12 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 
-// TEST_MIGRATIONS exists only in tests (see vitest.config.ts), so we tell TypeScript about it here.
+// These two exist only in tests (see vitest.config.ts), so we tell TypeScript about them here.
 declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
+      TEST_OWNER_URL: string;
     }
   }
 }

@@ -8,17 +8,19 @@ types.setTypeParser(types.builtins.INT8, Number);
 types.setTypeParser(types.builtins.DATE, (value) => value);
 
 /**
- * Opens a connection to the business database (Neon), runs `work`, and always closes the connection.
+ * Opens a connection to the business database, runs `work`, and always closes the connection.
  * Each request gets its own connection, because a Worker must not share one between requests.
+ * That is cheap, because it only reaches Hyperdrive, which keeps the real Neon connections open
+ * and lends us one for each transaction.
  *
  * The transaction is READ ONLY: this step's tools only answer questions, so Postgres itself
  * refuses any INSERT, UPDATE or DELETE, even if one of our queries had a mistake.
  */
 export async function readFromDb<T>(work: (db: Client) => Promise<T>): Promise<T> {
-  const db = new Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 20_000 });
+  const db = new Client({ connectionString: env.HYPERDRIVE.connectionString, connectionTimeoutMillis: 20_000 });
 
   // If the connection drops, pg emits an "error" event. With no listener, that would crash the request.
-  // We log only the message, never the connection string, because that holds the password.
+  // We log only the message, never the connection string, because it holds a password.
   db.on("error", (error) => console.error("Database connection dropped:", error.message));
 
   try {

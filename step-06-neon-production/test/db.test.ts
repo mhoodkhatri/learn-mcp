@@ -6,11 +6,6 @@ it("reaches the test run's own database, never your dev or live one", async () =
   expect(rows[0].name).toMatch(/^learn_mcp_test_\d+$/);
 });
 
-it("can read what the migration runner recorded", async () => {
-  const { rows } = await readFromDb((db) => db.query<{ count: number }>("SELECT count(*)::int AS count FROM schema_migrations"));
-  expect(rows[0].count).toBeGreaterThanOrEqual(0);
-});
-
 it("refuses to write, because the tools only read", async () => {
   const write = readFromDb((db) => db.query("INSERT INTO schema_migrations (name, checksum) VALUES ('999_sneaky.sql', 'x')"));
   await expect(write).rejects.toThrow("read-only transaction");

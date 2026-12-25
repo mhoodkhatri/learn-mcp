@@ -2,7 +2,7 @@
 // It makes a brand new, empty database on the Neon test branch, applies our migrations to it,
 // and deletes it at the end. It never changes a database that already existed.
 import { join } from "node:path";
-import { Client } from "pg";
+import { Client, escapeLiteral } from "pg";
 import { applyMigrations, directUrl } from "../scripts/migrate.ts";
 
 const connect = async (connectionString: string) => {
@@ -15,8 +15,9 @@ const connect = async (connectionString: string) => {
 export default async function setup() {
   const branchUrl = process.env.NEON_TEST_BRANCH_URL;
   const testUrl = process.env.TEST_DATABASE_URL;
+  const connectorUrl = process.env.TEST_CONNECTOR_URL;
   // Not set up yet: say so and carry on. The database tests then fail, so this can't go unnoticed.
-  if (!branchUrl || !testUrl) {
+  if (!branchUrl || !testUrl || !connectorUrl) {
     console.warn("\nNo Neon test branch: paste its connection string into .dev.vars.neon-test. The database tests will fail until then.\n");
     return;
   }
@@ -45,12 +46,19 @@ export default async function setup() {
   });
 
   try {
-    const db = await connect(testUrl);
-    try {
-      await applyMigrations(db, join(import.meta.dirname, "..", "db", "migrations"));
-    } finally {
-      await db.end();
-    }
+    // The role belongs to the whole branch, so two runs at once could trip over each other while making it.
+    // This lock makes the second run wait. It is freed when the connection closes.
+    await onBranch(async (branch) => {
+      await branch.query("SELECT pg_advisory_lock(hashtext('sales_connector'))");
+      const db = await connect(testUrl);
+      try {
+        await applyMigrations(db, join(import.meta.dirname, "..", "db", "migrations"));
+        const password = decodeURIComponent(new URL(connectorUrl).password);
+        await db.query(`ALTER ROLE sales_connector PASSWORD ${escapeLiteral(password)}`);
+      } finally {
+        await db.end();
+      }
+    });
   } catch (error) {
     await removeDatabase();
     throw error;

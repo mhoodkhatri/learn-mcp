@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { readFromDb } from "../src/db.ts";
-import { writeToTestDb } from "./write-db.ts";
+import { asOwner } from "./owner-db.ts";
 
 // Worked out from the spreadsheet file with a separate script, not with our SQL.
 // If a migration loses, repeats or mixes up a line, these no longer match.
@@ -8,7 +7,7 @@ const ORDER_LINES = 273;
 const REVENUE = 2_375_290;
 
 it("1NF: puts one product in each row", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ crowded: number }>(
       "SELECT count(*)::int AS crowded FROM staging.sales_1nf WHERE org_id = $1 AND (product_name LIKE '%;%' OR category LIKE '%;%')",
       ["org_demo"],
@@ -18,7 +17,7 @@ it("1NF: puts one product in each row", async () => {
 });
 
 it("1NF: keeps every order line and every rupee", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ lines: number; revenue: number }>(
       "SELECT count(*)::int AS lines, sum(unit_price * quantity)::int AS revenue FROM staging.sales_1nf WHERE org_id = $1",
       ["org_demo"],
@@ -28,7 +27,7 @@ it("1NF: keeps every order line and every rupee", async () => {
 });
 
 it("2NF: stores each product and each order once", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ products: number; orders: number; lines: number }>(
       `SELECT (SELECT count(*)::int FROM staging.products_2nf    WHERE org_id = $1) AS products,
               (SELECT count(*)::int FROM staging.orders_2nf      WHERE org_id = $1) AS orders,
@@ -40,7 +39,7 @@ it("2NF: stores each product and each order once", async () => {
 });
 
 it("2NF: joining the three tables gives back exactly the rows we started with", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ missing: number }>(
       `SELECT count(*)::int AS missing FROM (
          SELECT org_id, order_number, product_name, category, unit_price, quantity, order_date, customer_name, customer_email, customer_city
@@ -58,7 +57,7 @@ it("2NF: joining the three tables gives back exactly the rows we started with", 
 });
 
 it("2NF: a new catalog price doesn't change what customers paid before", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ current_price: number; prices_paid: number[] }>(
       `SELECT p.current_price, array_agg(DISTINCT i.unit_price ORDER BY i.unit_price) AS prices_paid
        FROM staging.products_2nf p
@@ -72,7 +71,7 @@ it("2NF: a new catalog price doesn't change what customers paid before", async (
 });
 
 it("3NF: every sale is still there in the five final tables", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ customers: number; categories: number; lines: number; revenue: number }>(
       `SELECT count(DISTINCT c.customer_id)::int AS customers, count(DISTINCT g.category_id)::int AS categories,
               count(*)::int AS lines, sum(i.unit_price * i.quantity)::int AS revenue
@@ -89,7 +88,7 @@ it("3NF: every sale is still there in the five final tables", async () => {
 });
 
 it("3NF: gives Karachi Foods one city, the one on its latest order", async () => {
-  const { rows } = await readFromDb((db) =>
+  const { rows } = await asOwner((db) =>
     db.query<{ city: string }>("SELECT city FROM customers WHERE org_id = $1 AND name = 'Karachi Foods'", ["org_demo"]),
   );
   expect(rows).toEqual([{ city: "Lahore" }]);
@@ -97,13 +96,13 @@ it("3NF: gives Karachi Foods one city, the one on its latest order", async () =>
 
 // The next two tests try to break the rules, and each attempt is refused.
 it("3NF: refuses an order that points at another company's customer", async () => {
-  const attempt = writeToTestDb((db) => db.query(`
+  const attempt = asOwner((db) => db.query(`
     INSERT INTO orders (org_id, order_number, customer_id, order_date)
     SELECT 'org_other', 1, customer_id, '2026-12-01' FROM customers WHERE org_id = 'org_demo' LIMIT 1`));
   await expect(attempt).rejects.toThrow("violates foreign key constraint");
 });
 
 it("3NF: refuses to delete a customer who still has orders", async () => {
-  const attempt = writeToTestDb((db) => db.query("DELETE FROM customers WHERE org_id = 'org_demo' AND name = 'Karachi Foods'"));
+  const attempt = asOwner((db) => db.query("DELETE FROM customers WHERE org_id = 'org_demo' AND name = 'Karachi Foods'"));
   await expect(attempt).rejects.toThrow("violates foreign key constraint");
 });

@@ -2,13 +2,13 @@ import { exports } from "cloudflare:workers";
 import { beforeAll, expect, it } from "vitest";
 import { copySampleData } from "../scripts/seed-company.ts";
 import { callToolAs, signUpAndConnect, type TestUser } from "./auth-helpers.ts";
-import { writeToTestDb } from "./write-db.ts";
+import { asOwner } from "./owner-db.ts";
 
 // One signed-in user whose company has the sample sales.
 let user: TestUser;
 beforeAll(async () => {
   user = await signUpAndConnect("Sales Tester");
-  await writeToTestDb((db) => copySampleData(db, user.orgId));
+  await asOwner((db) => copySampleData(db, user.orgId));
 }, 120_000);
 
 const ask = (args: Record<string, unknown>) => callToolAs(user, "answer_business_question", args);
