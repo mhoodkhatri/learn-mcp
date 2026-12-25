@@ -8,12 +8,25 @@ import { type Caller, resolveCaller } from "./caller.ts";
 import { compareDesigns, compareOutput, comparisonSchema } from "./compare.ts";
 import { readFromDb } from "./db.ts";
 import { listCompanyMembers, memberSchema } from "./members.ts";
+import { listOrders, listOrdersOutput, readCursor } from "./orders.ts";
 import { consentPage, selectCompanyPage, signInPage } from "./pages.ts";
 import { answerOutput, answerQuestion, questionSchema } from "./questions.ts";
 import { describeSchema, schemaOutput } from "./schema.ts";
+import { groupBySchema, summarizeSales, summaryOutput } from "./summary.ts";
 
 function errorResult(text: string) {
   return { isError: true, content: [{ type: "text" as const, text }] };
+}
+
+// The optional period, the same in every sales tool.
+const period = {
+  from: z.iso.date().optional().describe("First day to include, for example '2026-11-01'. Leave out to start at the first sale."),
+  to: z.iso.date().optional().describe("Last day to include, for example '2026-11-30'. Leave out to end at the latest sale."),
+};
+
+/** An error if the two dates are the wrong way round. Dates written as YYYY-MM-DD sort correctly as text. */
+function periodError({ from, to }: { from?: string; to?: string }) {
+  return from && to && from > to ? errorResult(`from (${from}) is after to (${to}). Swap the two dates and try again.`) : null;
 }
 
 /**
@@ -46,24 +59,59 @@ function createServer(context: McpRequestContext) {
     {
       title: "Answer a sales question",
       description:
-        "Answer a question about the user's company's sales: revenue, products, customers, cities, orders or prices. Use this whenever the user asks how the business is doing, who buys the most, what sells best, who stopped buying and so on. Pick the closest question from the list; if none fits, say so instead of guessing. Amounts are in Pakistani rupees. For a period such as 'last month', set from and to; the reply says which dates the data covers.",
+        "Answer one of seven special questions about the user's company's sales: revenue by category or city, average order value, biggest orders, customers who stopped buying, products bought together, and price changes. For totals by month, product or customer (best customers, best sellers, monthly revenue), use get_sales_summary. To see the orders themselves, use list_orders. Pick the closest question from the list; if none fits, say so instead of guessing. Amounts are in Pakistani rupees.",
       inputSchema: z.object({
         question: questionSchema.describe(
-          "monthly_revenue: revenue and orders for each month, newest first. top_products: products by revenue. best_customers: customers by revenue. revenue_by_category. revenue_by_city: by the customer's city today. average_order_value: average, smallest and biggest order. biggest_orders: single orders by total. customers_who_stopped: bought before, but not in the last 60 days of the period. bought_together: pairs of products on the same order. price_changes: products sold at more than one price.",
+          "revenue_by_category. revenue_by_city: by the customer's city today. average_order_value: average, smallest and biggest order. biggest_orders: single orders by total. customers_who_stopped: bought before, but not in the last 60 days of the period. bought_together: pairs of products on the same order. price_changes: products sold at more than one price.",
         ),
-        from: z.iso.date().optional().describe("First day to include, for example '2026-11-01'. Leave out to start at the first sale."),
-        to: z.iso.date().optional().describe("Last day to include, for example '2026-11-30'. Leave out to end at the latest sale."),
+        ...period,
         limit: z.number().int().min(1).max(50).default(12).describe("The most rows to return, 1 to 50"),
       }),
       outputSchema: answerOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
+    async (input) => periodError(input) ?? salesReply((db) => answerQuestion(db, caller.orgId, input)),
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Summarize sales",
+      description:
+        "Get the user's company's sales totals by month, product or customer: orders, units sold and revenue in Pakistani rupees. Use this when the user asks how the business is doing, who the best customers are, what sells best, or how months compare. Months come newest first; products and customers come by revenue, highest first. total covers the whole period, so use it instead of adding up the rows. For a period such as 'last month', set from and to; the reply says which dates the data covers.",
+      inputSchema: z.object({
+        group_by: groupBySchema.describe("month, product or customer: one row for each"),
+        ...period,
+        limit: z.number().int().min(1).max(50).default(12).describe("The most rows to return, 1 to 50"),
+      }),
+      outputSchema: summaryOutput,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (input) => periodError(input) ?? salesReply((db) => summarizeSales(db, caller.orgId, input)),
+  );
+
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List orders",
+      description:
+        "List the user's company's orders, newest first, one page at a time, with each order's customer, products and total in Pakistani rupees. Use this when the user wants to see orders, for example for one customer, product or period. matching gives the count and revenue of every order that fits, so don't fetch more pages just to count or add up; for totals by month, product or customer, use get_sales_summary. To get the next page, call again with the same filters and cursor set to next_cursor. Fetch another page only if the user needs it.",
+      inputSchema: z.object({
+        ...period,
+        customer: z.string().trim().min(1).max(100).optional().describe("Only customers whose name contains this text, for example 'karachi'. Capital letters don't matter."),
+        product: z.string().trim().min(1).max(100).optional().describe("Only orders with a product whose name contains this text, for example 'rice'. Capital letters don't matter."),
+        limit: z.number().int().min(1).max(50).default(20).describe("Orders per page, 1 to 50"),
+        cursor: z.string().max(200).optional().describe("next_cursor from the page before, exactly as given. Leave out for the first page."),
+      }),
+      outputSchema: listOrdersOutput,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
     async (input) => {
-      // Dates written as YYYY-MM-DD sort correctly as text.
-      if (input.from && input.to && input.from > input.to) {
-        return errorResult(`from (${input.from}) is after to (${input.to}). Swap the two dates and try again.`);
+      const after = input.cursor === undefined ? null : readCursor(input.cursor);
+      if (input.cursor !== undefined && !after) {
+        return errorResult("That cursor isn't valid. Use next_cursor exactly as the last page gave it, or leave cursor out to start from the first page.");
       }
-      return salesReply((db) => answerQuestion(db, caller.orgId, input));
+      return periodError(input) ?? salesReply((db) => listOrders(db, caller.orgId, input, after));
     },
   );
 
@@ -72,7 +120,7 @@ function createServer(context: McpRequestContext) {
     {
       title: "Describe the sales database",
       description:
-        "Explain how the sales database is designed: its tables, columns, primary keys and foreign keys, and why each table exists. Use this when the user asks about the design, the tables or how the data is stored. It returns no sales figures; for those, use answer_business_question.",
+        "Explain how the sales database is designed: its tables, columns, primary keys and foreign keys, and why each table exists. Use this when the user asks about the design, the tables or how the data is stored. It returns no sales figures; for those, use get_sales_summary.",
       inputSchema: z.object({}),
       outputSchema: schemaOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -85,7 +133,7 @@ function createServer(context: McpRequestContext) {
     {
       title: "Compare the old spreadsheet with the new tables",
       description:
-        "Ask the old flat sales spreadsheet and the normalized tables the same question, and show where their answers differ and why: customers with several cities, and cells that hold several products. Use this when the user asks about the old spreadsheet, wrong or contradicting data, or why the data was reorganized. For normal sales questions, use answer_business_question.",
+        "Ask the old flat sales spreadsheet and the normalized tables the same question, and show where their answers differ and why: customers with several cities, and cells that hold several products. Use this when the user asks about the old spreadsheet, wrong or contradicting data, or why the data was reorganized. For normal sales questions, use get_sales_summary.",
       inputSchema: z.object({
         question: comparisonSchema
           .default("revenue_by_city")

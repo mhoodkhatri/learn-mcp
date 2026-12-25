@@ -1,42 +1,10 @@
 import type { Client } from "pg";
 import { z } from "zod";
+import { SALES, salesDates, salesDatesSchema } from "./sales.ts";
 
-/**
- * Every question starts from this one list of sales, joined from the five tables.
- * It is the only place that reads them, and it keeps only the caller's company ($1),
- * so no question below can reach another company's rows.
- * $2 and $3 are the first and last day to include; null means no limit.
- */
-const SALES = `
-  WITH sales AS (
-    SELECT o.order_id, o.order_number, o.order_date,
-           c.customer_id, c.name AS customer, c.city,
-           p.product_id, p.name AS product, g.name AS category,
-           i.quantity, i.unit_price, i.quantity * i.unit_price AS amount
-    FROM order_items i
-    JOIN orders o     USING (org_id, order_id)
-    JOIN customers c  USING (org_id, customer_id)
-    JOIN products p   USING (org_id, product_id)
-    JOIN categories g USING (org_id, category_id)
-    WHERE org_id = $1
-      AND ($2::date IS NULL OR o.order_date >= $2::date)
-      AND ($3::date IS NULL OR o.order_date <= $3::date)
-  )`;
-
-// The ten questions. The model picks a name; it never sees or sends SQL. $4 is the most rows to return.
+// The seven questions. Totals by month, product or customer are in summary.ts.
+// The model picks a name; it never sees or sends SQL. $4 is the most rows to return.
 const QUESTIONS = {
-  monthly_revenue: `
-    SELECT to_char(order_date, 'YYYY-MM') AS month, sum(amount) AS revenue, count(DISTINCT order_id) AS orders
-    FROM sales GROUP BY month ORDER BY month DESC LIMIT $4`,
-
-  top_products: `
-    SELECT product, category, sum(quantity) AS units_sold, sum(amount) AS revenue
-    FROM sales GROUP BY product_id, product, category ORDER BY revenue DESC, product LIMIT $4`,
-
-  best_customers: `
-    SELECT customer, city, count(DISTINCT order_id) AS orders, sum(amount) AS revenue
-    FROM sales GROUP BY customer_id, customer, city ORDER BY revenue DESC, customer LIMIT $4`,
-
   revenue_by_category: `
     SELECT category, sum(amount) AS revenue
     FROM sales GROUP BY category ORDER BY revenue DESC, category LIMIT $4`,
@@ -83,9 +51,7 @@ export const answerOutput = z.object({
   currency: z.literal("PKR"),
   rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))),
   more_rows: z.boolean().describe("True when there were more rows than the limit"),
-  sales_data: z
-    .object({ first_order: z.string().nullable(), latest_order: z.string().nullable() })
-    .describe("The dates the company's sales data covers. There is no data after latest_order."),
+  sales_data: salesDatesSchema,
 });
 
 export interface QuestionInput {
@@ -98,15 +64,11 @@ export interface QuestionInput {
 export async function answerQuestion(db: Client, orgId: string, input: QuestionInput): Promise<z.infer<typeof answerOutput>> {
   // Ask for one row more than the limit. If it comes back, we know there was more to show.
   const { rows } = await db.query(SALES + QUESTIONS[input.question], [orgId, input.from ?? null, input.to ?? null, input.limit + 1]);
-  const range = await db.query<{ first_order: string | null; latest_order: string | null }>(
-    "SELECT min(order_date) AS first_order, max(order_date) AS latest_order FROM orders WHERE org_id = $1",
-    [orgId],
-  );
   return {
     question: input.question,
     currency: "PKR",
     rows: rows.slice(0, input.limit),
     more_rows: rows.length > input.limit,
-    sales_data: range.rows[0],
+    sales_data: await salesDates(db, orgId),
   };
 }

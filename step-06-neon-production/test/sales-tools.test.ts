@@ -14,19 +14,15 @@ beforeAll(async () => {
 const ask = (args: Record<string, unknown>) => callToolAs(user, "answer_business_question", args);
 
 // The expected answers were worked out from the spreadsheet file with a separate script, not with our SQL.
-it("gives the right answer to each of the ten questions", async () => {
+it("gives the right answer to each of the seven questions", async () => {
   const questions = [
-    "monthly_revenue", "top_products", "best_customers", "revenue_by_category", "revenue_by_city",
-    "average_order_value", "biggest_orders", "customers_who_stopped", "bought_together", "price_changes",
+    "revenue_by_category", "revenue_by_city", "average_order_value", "biggest_orders", "customers_who_stopped", "bought_together", "price_changes",
   ];
-  // All ten at once, because each one connects to Neon, which is slow from a laptop.
+  // All seven at once, because each one connects to Neon, which is slow from a laptop.
   const replies = await Promise.all(questions.map((question) => ask({ question })));
   const answers = Object.fromEntries(replies.map(({ data }) => [data.question, data.rows]));
   const first = (question: string, count = 1) => answers[question].slice(0, count);
 
-  expect(first("monthly_revenue", 2)).toMatchObject([{ month: "2026-11", revenue: 152_830 }, { month: "2026-10", revenue: 205_135 }]);
-  expect(first("top_products")).toMatchObject([{ product: "Basmati Rice 5kg", revenue: 742_350 }]);
-  expect(first("best_customers", 2)).toMatchObject([{ customer: "City Mart", revenue: 364_970 }, { customer: "Karachi Foods", revenue: 296_680 }]);
   expect(first("revenue_by_category")).toEqual([{ category: "Groceries", revenue: 1_376_800 }]);
   expect(first("revenue_by_city")).toMatchObject([{ city: "Lahore", revenue: 743_820 }]);
   expect(first("average_order_value")).toEqual([{ orders: 120, average_order: 19_794, smallest_order: 285, biggest_order: 95_920 }]);
@@ -43,8 +39,8 @@ it("gives the right answer to each of the ten questions", async () => {
 });
 
 it("answers for one month only, and says which dates the data covers", async () => {
-  const { data } = await ask({ question: "best_customers", from: "2026-11-01", to: "2026-11-30", limit: 2 });
-  expect(data.rows).toMatchObject([{ customer: "Hassan Super Store", revenue: 50_000 }, { customer: "Karachi Foods", revenue: 44_920 }]);
+  const { data } = await callToolAs(user, "get_sales_summary", { group_by: "customer", from: "2026-11-01", to: "2026-11-30", limit: 2 });
+  expect(data.rows).toMatchObject([{ name: "Hassan Super Store", revenue: 50_000 }, { name: "Karachi Foods", revenue: 44_920 }]);
   expect(data.more_rows).toBe(true);
   expect(data.sales_data).toEqual({ first_order: "2025-12-01", latest_order: "2026-11-28" });
 });
@@ -52,9 +48,10 @@ it("answers for one month only, and says which dates the data covers", async () 
 it("refuses anything that isn't on the list, including SQL", async () => {
   for (const args of [
     { question: "SELECT * FROM customers" },
-    { question: "best_customers", from: "last month" },
-    { question: "best_customers", limit: 5000 },
-    { question: "best_customers", from: "2026-11-30", to: "2026-11-01" },
+    { question: "best_customers" }, // moved to get_sales_summary
+    { question: "biggest_orders", from: "last month" },
+    { question: "biggest_orders", limit: 5000 },
+    { question: "biggest_orders", from: "2026-11-30", to: "2026-11-01" },
   ]) {
     expect((await ask(args)).isError).toBe(true);
   }
@@ -96,6 +93,6 @@ it("offers only read-only tools", async () => {
   });
   const line = (await response.text()).split("\n").find((text) => text.startsWith("data: "));
   const { tools } = JSON.parse(line!.slice("data: ".length)).result as { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
-  expect(tools.map((tool) => tool.name).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "list_company_members"]);
+  expect(tools.map((tool) => tool.name).sort()).toEqual(["answer_business_question", "compare_designs", "describe_schema", "get_sales_summary", "list_company_members", "list_orders"]);
   expect(tools.every((tool) => tool.annotations.readOnlyHint)).toBe(true);
 });
