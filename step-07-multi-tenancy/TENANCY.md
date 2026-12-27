@@ -1,0 +1,137 @@
+# Tenancy decision record
+
+- **Server:** `learn-mcp-step-07`, Stockroom's sales assistant
+- **Date:** 2026-12-27
+- **Status:** decided. Instruction 3 is built. Instructions 4 to 7 follow.
+
+## 1. What a tenant is, and the main rule
+
+A **tenant** is one customer company. One deployment of this server serves many tenants, and none may ever see another's data.
+
+**The main rule: the company comes only from the verified token.** A person picks their company when they connect, and that token speaks for that one company for its whole life. The company never comes from a tool's input, a header, or anything the model writes. To work in another company, the person connects again.
+
+Two different questions are answered on every request:
+
+- **Membership** decides which company's data a call may touch.
+- **Role** (admin or member) decides what the call may do there.
+
+Both are read from the sign-in database on every request, not from the token. So removing or demoting someone takes effect on their next call.
+
+## 2. The three ways to keep companies apart
+
+| | Shared tables + row-level security | A schema per company | A database (or Neon project) per company |
+| --- | --- | --- | --- |
+| **What it is** | One set of tables. Every row carries `org_id` | One set of tables per company, in one database | A separate database for each company |
+| **What keeps companies apart** | Postgres checks every row against the current company | Which schema the connection is set to use | Which database the connection opens |
+| **If a query forgets its filter** | It still sees only the current company's rows | It reads whichever schema is set | It reads whichever database is open |
+| **Cost of one more company** | A few rows | A set of tables | A database, often with its own compute |
+| **Migrations** | Run once | Run once per company | Run once per company |
+| **Noisy neighbours** | One heavy company can slow the others | Same, because the compute is shared * | Avoided when the company has its own Neon project |
+| **Backups and restore** | Restoring one company alone is hard * | Neon's instant restore can't restore one company alone | Each Neon project restores by itself |
+| **Compliance** | Gets harder as companies and rules are added | Little better than shared tables * | Best: each Neon project can be in its own region |
+
+Cells marked * are our own conclusions. The rest come from the sources in section 8.
+
+"Compute" is the machine time that runs a database's queries. "Row-level security" (RLS) is a rule inside Postgres that hides every row that doesn't belong to the current company.
+
+## 3. The decision
+
+### The architecture in short: hybrid, Pool and Silo
+
+Our project will use a hybrid multi-tenancy architecture, combining the Pool and Silo approaches. Small and medium-sized customers will share one Neon PostgreSQL database, with their data separated using an `org_id` column and Row-Level Security (RLS). This keeps infrastructure costs low and makes database management easier. Large or enterprise customers will have their own dedicated Neon PostgreSQL database, providing stronger isolation, better control, and more flexibility for their specific needs.
+
+A central tenant router will decide which database to connect to based on the authenticated user's organization and its assigned plan. All tenant information must come from trusted server-side authentication and configuration, never from an unverified user request. Every database operation must enforce tenant boundaries to prevent one organization from accessing another organization's data. Database migrations must also be applied to the shared database and all dedicated customer databases so that they remain compatible.
+
+This hybrid approach gives smaller customers an affordable shared environment while allowing larger customers to benefit from dedicated infrastructure.
+
+- **Pool:** many companies share one database, and RLS keeps their rows apart. This is the `shared` tier, the default.
+- **Silo:** one company has a database of its own. This is the `dedicated` tier, for enterprise companies by contract.
+
+### What is built, and what is planned
+
+| Part of the architecture | Status |
+| --- | --- |
+| Shared database with `org_id` and RLS | Built in step 06 |
+| Company from the verified token, membership and role checked on every request | Built (`src/tenant.ts`) |
+| Tier (the company's plan) in the tenant context, from server-side configuration | The field is built (instruction 3), and every company is `shared`. Planned: instruction 4 adds the `tenants` table it is read from |
+| Tenant router: picks the database from the company in the token and its tier | Planned: instruction 4 |
+| Dedicated database for an enterprise company | Planned: instruction 4 |
+| Migrations applied to the shared and every dedicated database | Planned: instruction 4. Today the script runs on one database at a time |
+| Tenant boundaries on every business query, in Neon | Built for the shared database (RLS). Planned for the dedicated one: instruction 4 |
+| Tenant boundaries in the sign-in database (D1) | Built as a `WHERE` on the company, because D1 has no RLS |
+| Proof, with cross-tenant tests on both tiers | Planned: instruction 7. The step 06 tests cover the shared tier |
+
+### Why this choice
+
+**Shared tier, the default: shared tables with RLS.** It is the cheapest, a migration runs once, and Postgres itself blocks a query that forgets its filter.
+
+**Enterprise tier, by contract: a dedicated Neon database.** For now this is one customer, the large retailer.
+
+**No schema per company.** It has the per-company migrations of separate databases without their separate compute and restore, and Neon doesn't generally recommend it for SaaS products.
+
+Neon's own guide prefers one project per customer for everyone. We don't follow that for small distributors, because every company would add another database to migrate and another Hyperdrive config, and Cloudflare's free plan allows 10 configs per account.
+
+### What moves a company to the enterprise tier
+
+A reason we can write down:
+
+- a contract that requires its own database, or its data in one region
+- a size or workload that we have measured slowing the others
+- its own backup or restore schedule
+
+"To be safe" is not enough, because RLS already keeps the rows apart.
+
+## 4. Where the dedicated database lives
+
+**Decision: a separate Neon project,** created in instruction 4. It does not exist yet.
+
+| | Separate Neon project (chosen) | A second database on the `step-07` branch |
+| --- | --- | --- |
+| Compute | Its own | Shared with every other company |
+| Restore | Its own | Shared, because a branch restores as a whole |
+| Database logins | Its own | Shared, because roles belong to the branch |
+| Region | Can be chosen | Same as the shared database |
+| Neon free plan | Fits (100 projects) | Fits |
+
+A new branch in the current project is not possible: it already has 10, the free plan's limit.
+
+The dedicated database gets **the same numbered migrations**, so it also has `org_id` and RLS. That keeps one version of the code, and RLS stays as a second wall if the router ever opens the wrong database.
+
+## 5. Every place that touches company data
+
+**Built in instruction 3:** `resolveTenant` (`src/tenant.ts`) resolves `{ orgId, userId, role, tier }` once per request, plus a `requestId` for the logs. The user and company come from the verified token, and membership and role from D1. Everything below receives that context.
+
+| Place | How it gets the company | Status or plan |
+| --- | --- | --- |
+| `answer_business_question`, `get_sales_summary`, `list_orders`, `describe_schema`, `compare_designs` (`src/index.ts`) | `tenant.orgId`, inside a read-only `forTenant` transaction | Built |
+| `create_order` (`src/index.ts`, `src/create-order.ts`) | Same, in a read-write transaction | Built |
+| `forTenant` (`src/db.ts`) | Takes the whole tenant context and sets `app.tenant_id` for one transaction, always on the shared database | Planned: the tenant router picks the database here (instruction 4). Tools never see the tier |
+| `list_company_members` (`src/index.ts`, `src/members.ts`) | `tenant.orgId` in a `WHERE`, after an admin check | Built. More cross-tenant tests in instruction 7 |
+| Membership and role check (`src/auth.ts`) | User and company from the token | Built. Called only by the tenant module |
+| `list_orders` cursor (`src/orders.ts`) | Holds a date and an order number, no company. It can't open another company's orders | No change |
+| Logs (`src/index.ts`, `src/db.ts`) | `logProblem` writes the company, user and request ID | Built. Never rows, inputs, tokens or connection strings |
+| KV | Not used in this step yet | Company settings (instruction 5), under `org:<orgId>:settings`, built only by `tenantKey()` (the helper is built) |
+| Resources and prompts | None in this server | Any added later get the same tenant context |
+| Durable Objects, queues, Workflows, tasks, events | Not used yet | Names from `tenantObjectName()`, and a `TenantEnvelope` (`orgId`, `userId`, `requestId`) that is checked again when the work runs. The helper and the type are built |
+
+## 6. What RLS does not protect
+
+- **Our own code choosing the wrong company.** RLS trusts `app.tenant_id` completely. So the company is set in one place only, `forTenant`, and always from the verified context.
+- **The sign-in database.** D1 has no RLS. Only the `WHERE` line keeps member lists apart, so those queries need their own cross-tenant tests.
+- **KV, logs and messages.** They are outside Postgres. The company must be in every key, log line and message.
+- **Roles that skip the policies.** Neon's owner role does, so the server never has its connection string. It logs in as `sales_connector`, which can't skip them.
+- **What an error reveals.** "Not found" must read the same whether a record belongs to another company or doesn't exist.
+
+## 7. Known limits
+
+- **Hyperdrive configs.** The free plan allows 10 per account. This step will use two (shared and dedicated), and later steps may each need two more, so old ones must be deleted after grading.
+- **Neon's free plan.** It restores only the last 6 hours, and has no compliance certifications. A real enterprise contract would need a paid plan.
+- **More databases, more work.** Every migration must run on every tenant database. Instruction 4 adds one script that does this.
+- **Invitations.** To be written in instruction 5.
+- **Test results.** Not run yet. To be recorded here in instruction 7.
+
+## 8. Sources
+
+- [Neon: multitenancy](https://neon.com/docs/guides/multitenancy) and [Neon plans](https://neon.com/docs/introduction/plans)
+- [Cloudflare: Hyperdrive limits](https://developers.cloudflare.com/hyperdrive/platform/limits/)
+- The AI Agent Factory: [18.10 Which company is this request for?](https://agentfactory.panaversity.org/building-ai-workers/securing-connectors/where-the-tenant-comes-from/), [18.12 What can still leak after the token is checked?](https://agentfactory.panaversity.org/building-ai-workers/securing-connectors/what-else-carries-the-company/), [19.7 Shared tables, or a database per company?](https://agentfactory.panaversity.org/building-ai-workers/business-data-and-retrieval/three-ways-to-keep-data-apart/) and [19.10 What can still leak when the rows are safe?](https://agentfactory.panaversity.org/building-ai-workers/business-data-and-retrieval/where-the-guarantee-stops/)

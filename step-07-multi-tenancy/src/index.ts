@@ -4,16 +4,16 @@ import { createMcpHandler } from "agents/mcp/server";
 import type { Client } from "pg";
 import { z } from "zod";
 import { auth, MCP_RESOURCE } from "./auth.ts";
-import { type Caller, resolveCaller } from "./caller.ts";
 import { compareDesigns, compareOutput, comparisonSchema } from "./compare.ts";
 import { createOrder, createOrderInput, createOrderOutput, OrderProblem } from "./create-order.ts";
-import { forTenant, safeReason } from "./db.ts";
+import { forTenant, logProblem } from "./db.ts";
 import { listCompanyMembers, memberSchema } from "./members.ts";
 import { listOrders, listOrdersOutput, readCursor } from "./orders.ts";
 import { consentPage, selectCompanyPage, signInPage } from "./pages.ts";
 import { answerOutput, answerQuestion, questionSchema } from "./questions.ts";
 import { describeSchema, schemaOutput } from "./schema.ts";
 import { groupBySchema, summarizeSales, summaryOutput } from "./summary.ts";
+import { resolveTenant, type TenantContext } from "./tenant.ts";
 
 function errorResult(text: string) {
   return { isError: true, content: [{ type: "text" as const, text }] };
@@ -39,22 +39,22 @@ function dataResult<T extends Record<string, unknown>>(data: T) {
  * Runs a sales query and turns its result into a tool reply.
  * If the database fails, the model gets an error it can act on, and the details stay in our logs.
  */
-async function salesReply<T extends Record<string, unknown>>(caller: Caller, work: (db: Client) => Promise<T>) {
+async function salesReply<T extends Record<string, unknown>>(tenant: TenantContext, work: (db: Client) => Promise<T>) {
   try {
-    return dataResult(await forTenant(caller, work));
+    return dataResult(await forTenant(tenant, work));
   } catch (error) {
-    console.error("Sales query failed:", safeReason(error));
+    logProblem(tenant, "Sales query failed", error);
     return errorResult("The sales database could not answer just now. Wait a few seconds and try once more. If it fails again, tell the user the sales data is unavailable; do not guess an answer.");
   }
 }
 
 // The handler calls this factory for every request, so no two requests share a server.
-// It also hands us that request's verified caller (see the /mcp guard at the bottom of this file).
+// It also hands us that request's verified tenant context (see the /mcp guard at the bottom of this file).
 function createServer(context: McpRequestContext) {
-  const caller = context.authInfo?.extra?.caller as Caller | undefined;
-  // The guard only lets a request through with a verified caller, so this never happens; if it
+  const tenant = context.authInfo?.extra?.tenant as TenantContext | undefined;
+  // The guard only lets a request through with a verified tenant, so this never happens; if it
   // somehow did, we refuse to build a server rather than run tools for nobody in particular.
-  if (!caller) throw new Error("No verified caller for this request");
+  if (!tenant) throw new Error("No verified tenant for this request");
 
   const server = new McpServer({ name: "learn-mcp-step-07", version: "1.0.0" });
 
@@ -74,7 +74,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: answerOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async (input) => periodError(input) ?? salesReply(caller, (db) => answerQuestion(db, caller.orgId, input)),
+    async (input) => periodError(input) ?? salesReply(tenant, (db) => answerQuestion(db, tenant.orgId, input)),
   );
 
   server.registerTool(
@@ -91,7 +91,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: summaryOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async (input) => periodError(input) ?? salesReply(caller, (db) => summarizeSales(db, caller.orgId, input)),
+    async (input) => periodError(input) ?? salesReply(tenant, (db) => summarizeSales(db, tenant.orgId, input)),
   );
 
   server.registerTool(
@@ -115,7 +115,7 @@ function createServer(context: McpRequestContext) {
       if (input.cursor !== undefined && !after) {
         return errorResult("That cursor isn't valid. Use next_cursor exactly as the last page gave it, or leave cursor out to start from the first page.");
       }
-      return periodError(input) ?? salesReply(caller, (db) => listOrders(db, caller.orgId, input, after));
+      return periodError(input) ?? salesReply(tenant, (db) => listOrders(db, tenant.orgId, input, after));
     },
   );
 
@@ -133,10 +133,10 @@ function createServer(context: McpRequestContext) {
     // Any member of the company may record an order, so there is no role check here.
     async (input) => {
       try {
-        return dataResult(await forTenant(caller, (db) => createOrder(db, caller.orgId, input), "READ WRITE"));
+        return dataResult(await forTenant(tenant, (db) => createOrder(db, tenant.orgId, input), "READ WRITE"));
       } catch (error) {
         if (error instanceof OrderProblem) return errorResult(`The order was not saved. ${error.message}`);
-        console.error("Creating an order failed:", safeReason(error));
+        logProblem(tenant, "Creating an order failed", error);
         // The connection may have dropped just after saving, so we can't promise that nothing was saved.
         return errorResult("The sales database had a problem, and the order may or may not have been saved. Before trying again, use list_orders for this customer to see if it is there, so the order isn't saved twice.");
       }
@@ -153,7 +153,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: schemaOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async () => salesReply(caller, (db) => describeSchema(db, caller.orgId)),
+    async () => salesReply(tenant, (db) => describeSchema(db, tenant.orgId)),
   );
 
   server.registerTool(
@@ -170,7 +170,7 @@ function createServer(context: McpRequestContext) {
       outputSchema: compareOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ question }) => salesReply(caller, (db) => compareDesigns(db, caller.orgId, question)),
+    async ({ question }) => salesReply(tenant, (db) => compareDesigns(db, tenant.orgId, question)),
   );
 
   server.registerTool(
@@ -187,7 +187,7 @@ function createServer(context: McpRequestContext) {
     async () => {
       // Checked on every call, inside the server. Hiding the tool from members would not be enough:
       // anyone who knows its name can still call it, so the handler itself must refuse.
-      if (caller.role !== "admin") {
+      if (tenant.role !== "admin") {
         return {
           isError: true,
           content: [
@@ -198,7 +198,7 @@ function createServer(context: McpRequestContext) {
           ],
         };
       }
-      const members = await listCompanyMembers(caller.orgId);
+      const members = await listCompanyMembers(tenant);
       const lines = members.map((m) => `- ${m.name} <${m.email}>: ${m.role}, joined ${m.joinedAt}`);
       return {
         content: [{ type: "text", text: [`${members.length} people in this company.`, ...lines].join("\n") }],
@@ -220,21 +220,21 @@ const handler = createMcpHandler(createServer, { route: "/mcp" });
 const protectedMcp = requireMcpAuth(
   auth,
   async (request, claims) => {
-    const result = await resolveCaller(claims);
+    const result = await resolveTenant(claims);
     if (!result.ok) {
       // The token is real, but the person may no longer use this company: 403 Forbidden, with the reason.
       return Response.json({ jsonrpc: "2.0", error: { code: -32003, message: result.reason }, id: null }, { status: 403 });
     }
-    // Pass the caller to the MCP handler. The SDK hands it to createServer above, never to the model.
+    // Pass the tenant context to the MCP handler. The SDK hands it to createServer above, never to the model.
     const token = request.headers.get("authorization")?.replace(/^(Bearer|DPoP) /i, "") ?? "";
     return handler.fetch(request, {
       authInfo: {
         token,
-        clientId: result.caller.clientId,
+        clientId: result.clientId,
         scopes: typeof claims.scope === "string" ? claims.scope.split(" ") : [],
         expiresAt: claims.exp,
         resource: new URL(MCP_RESOURCE),
-        extra: { caller: result.caller },
+        extra: { tenant: result.tenant },
       },
     });
   },

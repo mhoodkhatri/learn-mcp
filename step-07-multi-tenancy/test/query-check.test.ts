@@ -11,6 +11,7 @@ import { describeSchema } from "../src/schema.ts";
 import { groupBySchema, summarizeSales } from "../src/summary.ts";
 import { asOwner } from "./owner-db.ts";
 import { addOneSale } from "./two-companies.ts";
+import { tenantFor } from "./tenant-for.ts";
 
 // Row-level security hides a query's mistakes. If a query forgets its company, the policy still removes the other
 // company's rows, and every answer looks right. So here we take the policy away and look at the queries alone.
@@ -61,7 +62,7 @@ async function answerOf(db: Client, run: (db: Client) => Promise<unknown>) {
 
 it.each(runs)("names the company itself in every query: %s", async (_name, run) => {
   const [guarded, bare] = await Promise.all([
-    forTenant({ orgId: ME }, (db) => answerOf(db, run), "READ WRITE"),
+    forTenant(tenantFor(ME), (db) => answerOf(db, run), "READ WRITE"),
     // The owner skips every policy, so here only the query's own filter keeps the companies apart.
     asOwner(async (db) => {
       await db.query("BEGIN");

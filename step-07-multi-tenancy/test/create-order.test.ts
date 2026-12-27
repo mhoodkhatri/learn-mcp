@@ -6,6 +6,7 @@ import { createOrder } from "../src/create-order.ts";
 import { forTenant } from "../src/db.ts";
 import { callToolAs, signUpAndConnect, type TestUser } from "./auth-helpers.ts";
 import { asOwner } from "./owner-db.ts";
+import { tenantFor } from "./tenant-for.ts";
 
 // Ayesha's company has the sample sales. Bilal's company is empty.
 let ayesha: TestUser;
@@ -60,7 +61,7 @@ it("keeps nothing when saving the lines fails halfway", async () => {
           ? Reflect.get(target, key)
           : (sql: string, values?: unknown[]) => (sql.includes("INSERT INTO order_items") ? Promise.reject(new Error("the power went out")) : target.query(sql, values)),
     });
-  await expect(forTenant(ayesha, (db) => createOrder(breaking(db), ayesha.orgId, { customer: "City Mart", items: [rice] }), "READ WRITE")).rejects.toThrow("the power went out");
+  await expect(forTenant(tenantFor(ayesha.orgId, ayesha.userId), (db) => createOrder(breaking(db), ayesha.orgId, { customer: "City Mart", items: [rice] }), "READ WRITE")).rejects.toThrow("the power went out");
   expect(await count()).toEqual(before);
 });
 
