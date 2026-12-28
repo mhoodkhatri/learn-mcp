@@ -1,4 +1,5 @@
-// The three small pages a person sees while connecting Claude or ChatGPT to this server.
+// The small pages of this server: three that a person sees while connecting Claude or ChatGPT, and one to
+// accept an invitation to a company.
 // Better Auth runs the OAuth flow but doesn't ship pages, so we serve plain HTML.
 //
 // Each page is fixed text: nothing from the request is written into the HTML. The scripts
@@ -38,7 +39,7 @@ async function post(path, body) {
   const response = await fetch("/api/auth" + path, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ ...body, oauth_query: oauthQuery }),
+    body: JSON.stringify({ ...body, oauth_query: oauthQuery || undefined }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message || data.error_description || data.error || "Something went wrong (" + response.status + ")");
@@ -95,6 +96,8 @@ document.getElementById("form").addEventListener("submit", async (event) => {
   try {
     if (creating) await post("/sign-up/email", { name: document.getElementById("name").value, email, password });
     else await post("/sign-in/email", { email, password });
+    // Nobody is connecting an app, so this person came from the invitations page.
+    if (!oauthQuery) location.href = "/invitations";
   } catch (error) { showError(error); }
 });`,
   );
@@ -136,7 +139,7 @@ export function consentPage(): Response {
   return page(
     "Allow access",
     `<h1>Allow <span id="client">this app</span> to see your company's sales?</h1>
-<p class="muted">It will act as you, in the company you chose, and can read your company's sales and settings, and save new orders. If you are an admin, it can also see the list of members and change the settings. After you allow it, you will return to <strong id="redirect">the app</strong>.</p>
+<p class="muted">It will act as you, in the company you chose, and can read your company's sales and settings, and save new orders. If you are an admin, it can also see the list of members, invite and remove people, and change the settings. After you allow it, you will return to <strong id="redirect">the app</strong>.</p>
 <p>It asked for:</p>
 <ul id="scopes"></ul>
 <button type="button" id="allow">Allow</button>
@@ -161,5 +164,59 @@ fetch("/api/auth/oauth2/public-client?client_id=" + encodeURIComponent(params.ge
   .catch(() => {});
 document.getElementById("allow").addEventListener("click", () => post("/oauth2/consent", { accept: true }).catch(showError));
 document.getElementById("deny").addEventListener("click", () => post("/oauth2/consent", { accept: false }).catch(showError));`,
+  );
+}
+
+/** Where a signed-in person sees the invitations for their address, and accepts one. */
+export function invitationsPage(): Response {
+  return page(
+    "Your invitations",
+    `<h1>Your invitations</h1>
+<p class="muted" id="who"></p>
+<div id="list">Loading…</div>
+<p><a href="/sign-in" id="sign-in" hidden>Sign in or create an account</a></p>
+<p><button class="secondary" id="sign-out" type="button" hidden>Use another account</button></p>
+<p class="error" id="error" role="alert"></p>`,
+    `
+const list = document.getElementById("list");
+async function get(path) {
+  const response = await fetch("/api/auth" + path, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error("Something went wrong (" + response.status + "). Try again.");
+  return response.json();
+}
+async function load() {
+  const session = await get("/get-session");
+  if (!session) {
+    list.textContent = "Sign in with the email address that was invited.";
+    document.getElementById("sign-in").hidden = false;
+    return;
+  }
+  document.getElementById("who").textContent = "Signed in as " + session.user.email;
+  document.getElementById("sign-out").hidden = false;
+  if (!session.user.emailVerified) {
+    list.textContent = "Your email address isn't verified yet, so you can't see or accept invitations. Ask Stockroom to verify it, then open this page again.";
+    return;
+  }
+  const open = (await get("/organization/list-user-invitations")).filter((invitation) => new Date(invitation.expiresAt) > new Date());
+  list.textContent = open.length ? "" : "You have no open invitations.";
+  for (const invitation of open) {
+    const text = document.createElement("p");
+    text.textContent = invitation.organizationName + " invites you as " + invitation.role + ". Open until " + new Date(invitation.expiresAt).toLocaleString() + ".";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Accept";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await post("/organization/accept-invitation", { invitationId: invitation.id });
+        text.textContent = "You joined " + invitation.organizationName + ". To use it in Claude or ChatGPT, disconnect this connector, connect it again, and choose this company.";
+        button.remove();
+      } catch (error) { button.disabled = false; showError(error); }
+    });
+    list.append(text, button);
+  }
+}
+document.getElementById("sign-out").addEventListener("click", () => post("/sign-out", {}).then(() => { location.href = "/sign-in"; }).catch(showError));
+load().catch(showError);`,
   );
 }

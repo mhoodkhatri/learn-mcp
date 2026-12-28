@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { jwt, organization } from "better-auth/plugins";
 import { fetchClientMetadataResource } from "./cimd-fetch.ts";
 
@@ -11,6 +12,9 @@ export const MCP_RESOURCE = `${env.BETTER_AUTH_URL}/mcp`;
 
 // The roles a member of a company can have. The company's creator is an admin.
 export type Role = "admin" | "member";
+
+/** How long an invitation can be accepted: 48 hours. */
+export const INVITATION_SECONDS = 48 * 60 * 60;
 
 /**
  * Looks up one user's membership in one company, straight from the database.
@@ -44,12 +48,36 @@ export const auth = betterAuth({
 
   // The JWT plugin adds its own /token route for browser sessions. We don't use it, and
   // it shares the key that signs MCP access tokens, so it's turned off (as Better Auth's MCP docs say).
-  disabledPaths: ["/token"],
+  // The organization plugin also lets a signed-in browser invite, remove, leave and change roles. Those are
+  // turned off too: invite_member and remove_member are the only way, so their checks can't be walked around.
+  disabledPaths: ["/token", "/organization/invite-member", "/organization/remove-member", "/organization/leave", "/organization/update-member-role"],
+
+  // Refuse a POST that carries our cookies but comes from another website. This is already the default,
+  // except in tests, where Better Auth would skip it. Saying it here lets the tests prove it.
+  advanced: { disableOriginCheck: false },
 
   plugins: [
     // Companies (organizations), their members and roles. "creatorRole" makes whoever creates
     // a company its admin; the plugin's own default would call them "owner".
-    organization({ creatorRole: "admin" }),
+    organization({
+      creatorRole: "admin",
+      invitationExpiresIn: INVITATION_SECONDS,
+      // Anyone can sign up with someone else's address, so matching the invited address is not enough:
+      // the address must also be verified. Better Auth doesn't ask for that by default.
+      requireEmailVerificationOnInvitation: true,
+      organizationHooks: {
+        // Runs after Better Auth's own checks (right address, verified, still open, not expired), just before joining.
+        beforeAcceptInvitation: async ({ invitation, user }) => {
+          const inviter = await findMembership(invitation.inviterId, invitation.organizationId);
+          if (inviter?.role !== "admin") {
+            throw new APIError("FORBIDDEN", { message: "The person who invited you is no longer an admin of this company. Ask for a new invitation." });
+          }
+          if (await findMembership(user.id, invitation.organizationId)) {
+            throw new APIError("BAD_REQUEST", { message: "You are already a member of this company." });
+          }
+        },
+      },
+    }),
 
     // Signs access tokens as JWTs and publishes the public keys (JWKS) to check them.
     // disableSettingJwtHeader: don't also hand session JWTs to the browser.

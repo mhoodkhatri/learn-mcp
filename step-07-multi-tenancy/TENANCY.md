@@ -2,7 +2,7 @@
 
 - **Server:** `learn-mcp-step-07`, Stockroom's sales assistant
 - **Date:** 2026-12-27
-- **Status:** decided. Instructions 3 and 4 are built, and the retailer's database exists. No company uses it yet. Instruction 5 is half built: companies and settings, but not inviting and removing members. Its migration `009` has only run on test databases.
+- **Status:** decided. Instructions 3 and 4 are built, and the retailer's database exists. No company uses it yet. Instruction 5 is built too: companies, settings, and inviting and removing members. Migration `009` has run on all four databases (shared and retailer, dev and live). Nothing is deployed yet.
 
 ## 1. What a tenant is, and the main rule
 
@@ -127,6 +127,8 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 | `get_company_settings`, `update_company_settings` (`src/settings.ts`) | `tenant.orgId`, inside a `forTenant` transaction in the company's own database. Changing needs the admin role | Built |
 | KV (`SETTINGS_CACHE`) | A copy of the settings under `org:<orgId>:settings`, a key built only by `tenantKey()` | Built |
 | `list_my_companies` (`src/members.ts`) | The user from the token, in a `WHERE`. It shows names and roles, never IDs | Built. It can't switch company |
+| `invite_member`, `remove_member` (`src/invitations.ts`) | `tenant.orgId`, after an admin check. The input is an email address, never an ID | Built |
+| `/invitations` page (`src/pages.ts`) and Better Auth's accept endpoint | The invitation itself, for the signed-in user's own verified address | Built. Joining a company doesn't change any token: the person connects again |
 | Resources and prompts | None in this server | Any added later get the same tenant context |
 | Durable Objects, queues, Workflows, tasks, events | Not used yet | Names from `tenantObjectName()`, and a `TenantEnvelope` (`orgId`, `userId`, `requestId`) that is checked again when the work runs. The helper and the type are built |
 
@@ -148,7 +150,25 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 - **Sample data.** The first migration loads the demo company's sample sales, so a dedicated database holds those rows as well. RLS hides them. A real client's database should not have them.
 - **Cached settings can be old.** KV can take a minute or more to show a change in other places, and a copy lives for up to 5 minutes if it can't be deleted. That is fine for settings. Roles and memberships are never cached.
 - **Settings are only stored.** The sales tools still report rupees, whatever the currency setting says.
-- **Invitations.** To be written in the second half of instruction 5.
+- **Invitations: the server sends no email.** Nobody gets a message, and nobody can prove their address by clicking a link. See the next heading for what we do instead.
+- **Roles and leaving.** No tool changes a member's role or lets someone leave. An admin removes the person and invites them again. No tool cancels an invitation either: a wrong one ends after 48 hours, and nobody can accept it unless their address was verified by hand.
+
+### Invitations and the check by hand
+
+An invitation is accepted only when all of these are true: the person is signed in, their address is the invited one, **their address is verified**, the invitation is open and less than 48 hours old, the person who sent it is still an admin, and the person isn't a member already. Better Auth doesn't ask for a verified address by default, so `src/auth.ts` turns that on.
+
+Anyone can sign up with someone else's address. So before verifying one, a person at Stockroom must:
+
+1. Contact the invited person in a way they already trust, such as a known phone number.
+2. Ask whether **they** created the account, and when. If they didn't, stop: somebody else holds that account and its password.
+3. Run `npm run verify-email -- live <email>`, compare the date it shows, and type `yes`.
+
+This is slow, and it depends on the person doing it. Sending real confirmation emails would replace it, and needs a domain of our own.
+
+Better Auth's own addresses for inviting, removing, leaving and changing a role are switched off. They check for the last admin and then delete in two steps, so two admins acting at the same moment could leave a company with none. `remove_member` does both in one SQL statement.
+
+### Tests
+
 - **Test results.** Not run yet. To be recorded here in instruction 7.
 
 ## 8. Sources

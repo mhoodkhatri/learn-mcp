@@ -5,7 +5,7 @@ const BASE = "http://localhost:5173";
 const REDIRECT_URI = "http://localhost:6274/oauth/callback";
 
 /** Sends a request to our Worker, keeping cookies like a browser would. */
-class Browser {
+export class Browser {
   private cookies = new Map<string, string>();
 
   async fetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -48,6 +48,8 @@ export interface TestUser {
   token: string;
   userId: string;
   orgId: string;
+  /** Their browser, still signed in, for tests of the web pages. */
+  browser: Browser;
 }
 
 /**
@@ -105,7 +107,7 @@ export async function signUpAndConnect(name: string): Promise<TestUser> {
   });
   const { access_token } = (await tokenResponse.json()) as { access_token: string };
   const claims = JSON.parse(atob(access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { sub: string; org_id: string };
-  return { email, token: access_token, userId: claims.sub, orgId: claims.org_id };
+  return { email, token: access_token, userId: claims.sub, orgId: claims.org_id, browser };
 }
 
 /** Calls one MCP tool as the given user, and returns its text, structured result and error flag. */
