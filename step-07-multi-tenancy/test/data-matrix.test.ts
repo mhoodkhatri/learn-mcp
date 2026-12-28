@@ -1,8 +1,7 @@
-import { exports } from "cloudflare:workers";
 import { escapeIdentifier, escapeLiteral, type Client } from "pg";
 import { beforeAll, expect, it } from "vitest";
 import { inTenantTransaction } from "../src/db.ts";
-import { callToolAs, type TestUser } from "./auth-helpers.ts";
+import type { TestUser } from "./auth-helpers.ts";
 import { asConnector, asOwner } from "./owner-db.ts";
 import { twoCompanies } from "./two-companies.ts";
 
@@ -157,51 +156,4 @@ it("leaves no company behind on a connection that both companies share", async (
   });
 });
 
-// ---------- Part 3: try every tool as another company ----------
-
-it("shows Bilal his own data and nothing of Ayesha's, through every tool", async () => {
-  // How to call each tool, and something of Bilal's own that the reply must contain.
-  const calls: Record<string, [args: Record<string, unknown>, own: string]> = {
-    answer_business_question: [{ question: "biggest_orders" }, "Bilal Only Shop"],
-    compare_designs: [{}, '"normalized_total":100'],
-    describe_schema: [{}, '"your_rows":1'],
-    get_sales_summary: [{ group_by: "customer" }, '"total":{"orders":1,"units_sold":2,"revenue":100}'],
-    list_company_members: [{}, bilal.email],
-    list_my_companies: [{}, "Bilal's company"],
-    get_company_settings: [{}, '"currency":"PKR"'],
-    update_company_settings: [{ currency: "GBP" }, '"currency":"GBP"'],
-    list_orders: [{}, '"matching":{"orders":1,"revenue":100}'],
-    create_order: [{ customer: "Bilal Only Shop", items: [{ product: "Jute Bag", quantity: 1 }] }, '"order_number":2'],
-  };
-  // A new tool must be added to the list above, or this fails.
-  expect(await toolNames(bilal)).toEqual(Object.keys(calls).sort());
-
-  // Everything that would give Ayesha's company away: its ID, its people, its customers and its products.
-  const { rows } = await asOwner((db) =>
-    db.query<{ text: string }>("SELECT unnest(ARRAY[name, email]) AS text FROM customers WHERE org_id = $1 UNION SELECT name FROM products WHERE org_id = $1", [ayesha.orgId]),
-  );
-  const secrets = [ayesha.orgId, ayesha.email, ...rows.map((row) => row.text)];
-  expect(secrets).toHaveLength(2 + 12 * 2 + 14);
-
-  const check = async (tool: string) => {
-    const [args, own] = calls[tool];
-    const { text } = await callToolAs(bilal, tool, args);
-    expect(text, tool).toContain(own);
-    expect(secrets.filter((secret) => text.includes(secret)), tool).toEqual([]);
-  };
-  const { create_order: _last, update_company_settings: _change, ...reading } = calls;
-  await Promise.all(Object.keys(reading).map(check));
-  // Last, because these two change what the others show.
-  await check("create_order");
-  await check("update_company_settings");
-});
-
-async function toolNames(user: TestUser): Promise<string[]> {
-  const response = await exports.default.fetch("http://localhost/mcp", {
-    method: "POST",
-    headers: { host: "localhost", "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${user.token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
-  });
-  const line = (await response.text()).split("\n").find((text) => text.startsWith("data: "));
-  return (JSON.parse(line!.slice("data: ".length)).result.tools as { name: string }[]).map((tool) => tool.name).sort();
-}
+// Part 3, every tool as another company, is in test/tenancy/tools.test.ts.

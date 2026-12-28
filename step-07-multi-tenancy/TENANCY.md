@@ -59,7 +59,7 @@ This hybrid approach gives smaller customers an affordable shared environment wh
 | Migrations applied to the shared and every dedicated database | Built: `npm run migrate:all` (dev) and `npm run migrate:all:step` (live) |
 | Tenant boundaries on every business query, in Neon | Built with RLS, in the shared database and in any dedicated one |
 | Tenant boundaries in the sign-in database (D1) | Built as a `WHERE` on the company, because D1 has no RLS |
-| Proof, with cross-tenant tests on both tiers | Planned: instruction 7. `test/router.test.ts` already covers the router on both tiers |
+| Proof, with cross-tenant tests on both tiers | Built: `test/tenancy/` (results in section 7), and `test/router.test.ts` for the router |
 
 ### Why this choice
 
@@ -120,7 +120,7 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 | `answer_business_question`, `get_sales_summary`, `list_orders`, `describe_schema`, `compare_designs` (`src/index.ts`) | `tenant.orgId`, inside a read-only `forTenant` transaction | Built |
 | `create_order` (`src/index.ts`, `src/create-order.ts`) | Same, in a read-write transaction | Built |
 | `forTenant` (`src/db.ts`) | Takes the whole tenant context. The router picks the database, then `app.tenant_id` is set for one transaction | Built. No tool uses the tier |
-| `list_company_members` (`src/index.ts`, `src/members.ts`) | `tenant.orgId` in a `WHERE`, after an admin check | Built. More cross-tenant tests in instruction 7 |
+| `list_company_members` (`src/index.ts`, `src/members.ts`) | `tenant.orgId` in a `WHERE`, after an admin check | Built. Attacked in `test/tenancy/tools.test.ts` |
 | Membership and role check (`src/auth.ts`) | User and company from the token | Built. Called only by the tenant module |
 | `list_orders` cursor (`src/orders.ts`) | Holds a date and an order number, no company. It can't open another company's orders | No change |
 | Logs (`src/index.ts`, `src/db.ts`) | `logProblem` writes the company, user and request ID | Built. Never rows, inputs, tokens or connection strings |
@@ -163,13 +163,32 @@ Anyone can sign up with someone else's address. So before verifying one, a perso
 2. Ask whether **they** created the account, and when. If they didn't, stop: somebody else holds that account and its password.
 3. Run `npm run verify-email -- live <email>`, compare the date it shows, and type `yes`.
 
-This is slow, and it depends on the person doing it. Sending real confirmation emails would replace it, and needs a domain of our own.
+This check by hand stands in for real email verification while we build. It is slow, and it depends on the person doing it. Sending real confirmation emails would replace it, and needs a domain of our own.
 
-Better Auth's own addresses for inviting, removing, leaving and changing a role are switched off. They check for the last admin and then delete in two steps, so two admins acting at the same moment could leave a company with none. `remove_member` does both in one SQL statement.
+Better Auth's own addresses for inviting, removing, leaving and changing a role are switched off. They check for the last admin and then delete in two steps, so two admins acting at the same moment could leave a company with none. `remove_member` does both in one SQL statement. That is why it doesn't use Better Auth's adapter, as `invite_member` does: the adapter can't check and delete in one step.
 
 ### Tests
 
-- **Test results.** Not run yet. To be recorded here in instruction 7.
+The isolation tests are in `test/tenancy/`. They use three companies with marked data: one in the shared database, one with its own database, and a third with rows in both.
+
+Results on 28 December 2026, on the test databases, with the step's code as in commit `50d911b`:
+
+| Test file | Result |
+| --- | --- |
+| `test/tenancy/tools.test.ts`: all 12 tools, both directions | 4 of 4 passed |
+| `test/tenancy/other-doors.test.ts`: guessed bookmarks, queries with no `WHERE`, the settings cache, connecting to a company the user isn't in, a removed person | 11 of 11 passed |
+| `test/data-matrix.test.ts` | 4 of 4 passed |
+| `test/auth.test.ts` and `test/invitations.test.ts` | 26 of 26 passed |
+| The full `npm test` in one go, with these new files | Not run yet |
+| The deployed server, in Claude and ChatGPT | Not run yet |
+
+A test is only useful if it fails when the protection is gone. So on the same day ten bugs were planted, in memory only, to see if the tests notice:
+
+- **Nine were noticed:** a new tool with no attack, a new resource, a member list without its company filter, a router that always picks the shared database, one cache key for everybody, a membership check missing at each of three places (choosing a company, pressing Allow, renewing a token), and a removed person let in with an old token.
+- **One was not:** `list_orders` without its `WHERE org_id` line. Its answers stayed correct, because row-level security still hid the other companies' rows. That is the second wall working, but it also means these tests can't tell us if that line goes missing.
+- **Not tried:** switching row-level security off. Instead, the tests with no `WHERE` first check, as the owner who skips the policies, that rows of several companies really are in every table.
+
+**Not built:** single sign-on (instruction 6) is optional and was skipped, so nothing here covers it.
 
 ## 8. Sources
 
