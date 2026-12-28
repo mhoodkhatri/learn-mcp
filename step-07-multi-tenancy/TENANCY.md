@@ -2,7 +2,7 @@
 
 - **Server:** `learn-mcp-step-07`, Stockroom's sales assistant
 - **Date:** 2026-12-27
-- **Status:** decided. Instructions 3 and 4 are built, and the retailer's database exists. No company uses it yet. Instructions 5 to 7 follow.
+- **Status:** decided. Instructions 3 and 4 are built, and the retailer's database exists. No company uses it yet. Instruction 5 is half built: companies and settings, but not inviting and removing members. Its migration `009` has only run on test databases.
 
 ## 1. What a tenant is, and the main rule
 
@@ -124,7 +124,9 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 | Membership and role check (`src/auth.ts`) | User and company from the token | Built. Called only by the tenant module |
 | `list_orders` cursor (`src/orders.ts`) | Holds a date and an order number, no company. It can't open another company's orders | No change |
 | Logs (`src/index.ts`, `src/db.ts`) | `logProblem` writes the company, user and request ID | Built. Never rows, inputs, tokens or connection strings |
-| KV | Not used in this step yet | Company settings (instruction 5), under `org:<orgId>:settings`, built only by `tenantKey()` (the helper is built) |
+| `get_company_settings`, `update_company_settings` (`src/settings.ts`) | `tenant.orgId`, inside a `forTenant` transaction in the company's own database. Changing needs the admin role | Built |
+| KV (`SETTINGS_CACHE`) | A copy of the settings under `org:<orgId>:settings`, a key built only by `tenantKey()` | Built |
+| `list_my_companies` (`src/members.ts`) | The user from the token, in a `WHERE`. It shows names and roles, never IDs | Built. It can't switch company |
 | Resources and prompts | None in this server | Any added later get the same tenant context |
 | Durable Objects, queues, Workflows, tasks, events | Not used yet | Names from `tenantObjectName()`, and a `TenantEnvelope` (`orgId`, `userId`, `requestId`) that is checked again when the work runs. The helper and the type are built |
 
@@ -144,7 +146,9 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 - **No data is moved.** A company must be made dedicated before it has data. Moving one that already has sales, in either direction, would be a separate job.
 - **One more trip to the database.** Looking up the tier adds a short query to every request, and the shared database must be up for dedicated companies too.
 - **Sample data.** The first migration loads the demo company's sample sales, so a dedicated database holds those rows as well. RLS hides them. A real client's database should not have them.
-- **Invitations.** To be written in instruction 5.
+- **Cached settings can be old.** KV can take a minute or more to show a change in other places, and a copy lives for up to 5 minutes if it can't be deleted. That is fine for settings. Roles and memberships are never cached.
+- **Settings are only stored.** The sales tools still report rupees, whatever the currency setting says.
+- **Invitations.** To be written in the second half of instruction 5.
 - **Test results.** Not run yet. To be recorded here in instruction 7.
 
 ## 8. Sources

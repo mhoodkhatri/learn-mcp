@@ -23,7 +23,7 @@ it("has forced row-level security, with the right policy, on every table except 
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND c.relname <> 'schema_migrations'`),
   );
-  expect(rows).toHaveLength(11);
+  expect(rows).toHaveLength(12);
   const rule = "(org_id = current_setting('app.tenant_id'::text, true))";
   for (const row of rows) {
     expect(row).toEqual({ table: row.table, enabled: true, forced: true, policies: [{ for: "ALL", roles: "{public}", using: rule, check: rule }] });
@@ -56,11 +56,11 @@ it("leaves no way around the policies", async () => {
 
 // ---------- Part 2: try every table as another company ----------
 
-const OTHER = "org_demo"; // it already has rows in every table but tenants, which gets one below
+const OTHER = "org_demo"; // it already has rows in every table but tenants and company_settings, which get one below
 const ME = "org_matrix";
 
 // Tries one statement and always undoes it. Returns the error's text, or how many rows it touched.
-// It runs inside Postgres, so eleven tables don't need hundreds of slow trips over the internet.
+// It runs inside Postgres, so twelve tables don't need hundreds of slow trips over the internet.
 const ATTEMPT = `
   CREATE FUNCTION pg_temp.attempt(statement text) RETURNS text LANGUAGE plpgsql AS $$
   DECLARE touched integer;
@@ -80,6 +80,7 @@ it("keeps another company out of every table, even from the role that owns the t
         SELECT c.oid::regclass::text AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id'
         WHERE c.relkind = 'r' AND c.relnamespace IN ('public'::regnamespace, 'staging'::regnamespace) ORDER BY c.oid`);
       await db.query(`INSERT INTO tenants (org_id, tier, binding) VALUES ('${OTHER}', 'shared', 'HYPERDRIVE')`);
+      await db.query(`INSERT INTO company_settings (org_id, currency, fiscal_year_start_month) VALUES ('${OTHER}', 'USD', 1)`);
       // Give my company a copy of the other company's rows, so "I see only mine" isn't true just because I have none.
       // ORDER BY oid above means tables that others point to come first.
       await db.query(tables.map(({ name }) => `INSERT INTO ${name} SELECT (json_populate_record(t, '{"org_id": "${ME}"}')).* FROM ${name} t WHERE org_id = '${OTHER}'`).join(";"));
@@ -126,7 +127,7 @@ it("keeps another company out of every table, even from the role that owns the t
     }
   });
 
-  expect(results).toHaveLength(11);
+  expect(results).toHaveLength(12);
   for (const result of results) {
     const refused = `new row violates row-level security policy for table "${result.table.replace("staging.", "")}"`;
     expect(result).toEqual({
@@ -166,6 +167,9 @@ it("shows Bilal his own data and nothing of Ayesha's, through every tool", async
     describe_schema: [{}, '"your_rows":1'],
     get_sales_summary: [{ group_by: "customer" }, '"total":{"orders":1,"units_sold":2,"revenue":100}'],
     list_company_members: [{}, bilal.email],
+    list_my_companies: [{}, "Bilal's company"],
+    get_company_settings: [{}, '"currency":"PKR"'],
+    update_company_settings: [{ currency: "GBP" }, '"currency":"GBP"'],
     list_orders: [{}, '"matching":{"orders":1,"revenue":100}'],
     create_order: [{ customer: "Bilal Only Shop", items: [{ product: "Jute Bag", quantity: 1 }] }, '"order_number":2'],
   };
@@ -185,9 +189,11 @@ it("shows Bilal his own data and nothing of Ayesha's, through every tool", async
     expect(text, tool).toContain(own);
     expect(secrets.filter((secret) => text.includes(secret)), tool).toEqual([]);
   };
-  const { create_order: _last, ...reading } = calls;
+  const { create_order: _last, update_company_settings: _change, ...reading } = calls;
   await Promise.all(Object.keys(reading).map(check));
-  await check("create_order"); // last, because it changes what the others count
+  // Last, because these two change what the others show.
+  await check("create_order");
+  await check("update_company_settings");
 });
 
 async function toolNames(user: TestUser): Promise<string[]> {

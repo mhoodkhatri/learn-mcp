@@ -136,7 +136,7 @@ export function consentPage(): Response {
   return page(
     "Allow access",
     `<h1>Allow <span id="client">this app</span> to see your company's sales?</h1>
-<p class="muted">It will act as you, in the company you chose, and can read your company's sales and, if you are an admin, its list of members. It can't change anything. After you allow it, you will return to <strong id="redirect">the app</strong>.</p>
+<p class="muted">It will act as you, in the company you chose, and can read your company's sales and settings, and save new orders. If you are an admin, it can also see the list of members and change the settings. After you allow it, you will return to <strong id="redirect">the app</strong>.</p>
 <p>It asked for:</p>
 <ul id="scopes"></ul>
 <button type="button" id="allow">Allow</button>

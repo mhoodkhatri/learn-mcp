@@ -7,11 +7,12 @@ import { auth, MCP_RESOURCE } from "./auth.ts";
 import { compareDesigns, compareOutput, comparisonSchema } from "./compare.ts";
 import { createOrder, createOrderInput, createOrderOutput, OrderProblem } from "./create-order.ts";
 import { forTenant, logProblem } from "./db.ts";
-import { listCompanyMembers, memberSchema } from "./members.ts";
+import { listCompanyMembers, listMyCompanies, memberSchema, myCompanySchema } from "./members.ts";
 import { listOrders, listOrdersOutput, readCursor } from "./orders.ts";
 import { consentPage, selectCompanyPage, signInPage } from "./pages.ts";
 import { answerOutput, answerQuestion, questionSchema } from "./questions.ts";
 import { describeSchema, schemaOutput } from "./schema.ts";
+import { getSettings, settingsSchema, updateSettings } from "./settings.ts";
 import { groupBySchema, summarizeSales, summaryOutput } from "./summary.ts";
 import { resolveTenant, type TenantContext } from "./tenant.ts";
 
@@ -204,6 +205,71 @@ function createServer(context: McpRequestContext) {
         content: [{ type: "text", text: [`${members.length} people in this company.`, ...lines].join("\n") }],
         structuredContent: { members },
       };
+    },
+  );
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      title: "List my companies",
+      description:
+        "List the companies the user belongs to, with their role in each, and show which one this connection works in. Use this when the user asks which company they are in, or wants to work in another one. No tool can switch company: the user must disconnect this connector, connect it again, and choose the other company.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({ companies: z.array(myCompanySchema), to_switch: z.string() }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () =>
+      dataResult({
+        companies: await listMyCompanies(tenant),
+        to_switch: "This connection works only in the company marked connected. To work in another one, disconnect this connector, connect it again, and choose that company.",
+      }),
+  );
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      title: "Get company settings",
+      description:
+        "Get the user's company's settings: currency, the month its financial year starts, and its sales threshold. Any member may use this. The sales tools don't use these settings yet: they always report Pakistani rupees.",
+      inputSchema: z.object({}),
+      outputSchema: settingsSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => {
+      try {
+        return dataResult(await getSettings(tenant));
+      } catch (error) {
+        logProblem(tenant, "Reading the settings failed", error);
+        return errorResult("The company's settings could not be read just now. Wait a few seconds and try once more. If it fails again, tell the user; do not guess the settings.");
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_company_settings",
+    {
+      title: "Change company settings",
+      description:
+        "Change one or more of the user's company's settings. Only company admins may use this; for anyone else it returns a permission error. Use it only when the user asks for the change. Send only the settings to change; the others stay as they are. Changing the currency doesn't convert any amounts.",
+      inputSchema: settingsSchema.partial().strict(), // strict: an unknown field, such as a company ID, is refused
+      outputSchema: settingsSchema.extend({ note: z.string().optional() }),
+      // It replaces the old values, so it is destructive. Sending the same change twice has the same result as once.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async (change) => {
+      if (tenant.role !== "admin") {
+        return errorResult("Forbidden (403): only a company admin can change the company's settings, and this user is a member. Nothing was changed. Ask an admin of the company.");
+      }
+      if (Object.values(change).every((value) => value === undefined)) {
+        return errorResult("Nothing to change. Send at least one of currency, fiscal_year_start_month or sales_threshold.");
+      }
+      try {
+        const { settings, cacheCleared } = await updateSettings(tenant, change);
+        return dataResult(cacheCleared ? settings : { ...settings, note: "Saved, but get_company_settings may show the old settings for up to 5 minutes." });
+      } catch (error) {
+        logProblem(tenant, "Changing the settings failed", error);
+        return errorResult("The database had a problem, and the change may or may not have been saved. Use get_company_settings to check before trying again.");
+      }
     },
   );
 

@@ -146,19 +146,19 @@ it("keeps tiers and connection names out of every tool", () => {
 it("has run the same migrations in both databases", async () => {
   const list = (db: Client) => db.query("SELECT name, checksum FROM schema_migrations ORDER BY name").then(({ rows }) => rows);
   const [shared, dedicated] = await Promise.all([asOwner(list), asRetailerOwner(list)]);
-  expect(shared.at(-1)).toMatchObject({ name: "008_tenants.sql" });
+  expect(shared.at(-1)).toMatchObject({ name: "009_company_settings.sql" });
   expect(dedicated).toEqual(shared);
 });
 
 it("migrates the other databases when one fails, and says which one failed", async () => {
   const results = await migrateEach(["DATABASE_URL", "DATABASE_URL_BROKEN", "DATABASE_URL_RETAILER"], async (name) => {
     if (name === "DATABASE_URL_BROKEN") throw new Error("it is asleep");
-    return name === "DATABASE_URL" ? [] : ["008_tenants.sql"];
+    return name === "DATABASE_URL" ? [] : ["009_company_settings.sql"];
   });
   expect(results).toEqual([
     { database: "DATABASE_URL", ok: true, note: "Up to date" },
     { database: "DATABASE_URL_BROKEN", ok: false, note: "it is asleep" },
-    { database: "DATABASE_URL_RETAILER", ok: true, note: "Applied: 008_tenants.sql" },
+    { database: "DATABASE_URL_RETAILER", ok: true, note: "Applied: 009_company_settings.sql" },
   ]);
 });
 

@@ -6,12 +6,19 @@ import { setTimeout } from "node:timers/promises";
 import { Client, escapeLiteral } from "pg";
 import { migrateEach, withDatabase } from "../scripts/migrate-all.ts";
 import { applyMigrations, directUrl } from "../scripts/migrate.ts";
+import { wasCutOff } from "./was-cut-off.ts";
 
-const connect = async (connectionString: string) => {
-  const db = new Client({ connectionString });
+/** Logs in, and tries up to 3 times if the connection is cut or too slow. Safe to repeat, because no SQL has run yet. */
+const connect = async (connectionString: string, triesLeft = 2): Promise<Client> => {
+  const db = new Client({ connectionString, connectionTimeoutMillis: 20_000 });
   db.on("error", (error) => console.error("Test database connection dropped:", error.message));
-  await db.connect();
-  return db;
+  try {
+    await db.connect();
+    return db;
+  } catch (error) {
+    if (triesLeft === 0 || !wasCutOff(error)) throw error;
+    return connect(connectionString, triesLeft - 1);
+  }
 };
 
 /** Whether this login works. Any problem except a refused password is passed on. */

@@ -15,7 +15,7 @@ export async function makeDedicated(shared: Client, orgId: string, binding: stri
     if (users.some((row) => row.org_id === orgId)) throw new Error("This company already has a tier. Changing it would leave its data behind.");
     if (users.length > 0) throw new Error("Another company already uses that database. A dedicated database is for one company.");
     const { rows: data } = await shared.query(
-      "SELECT 1 FROM customers WHERE org_id = $1 UNION ALL SELECT 1 FROM products WHERE org_id = $1 UNION ALL SELECT 1 FROM staging.flat_sales WHERE org_id = $1 LIMIT 1",
+      "SELECT 1 FROM customers WHERE org_id = $1 UNION ALL SELECT 1 FROM products WHERE org_id = $1 UNION ALL SELECT 1 FROM staging.flat_sales WHERE org_id = $1 UNION ALL SELECT 1 FROM company_settings WHERE org_id = $1 LIMIT 1",
       [orgId],
     );
     if (data.length > 0) throw new Error("This company already has data in the shared database. This script doesn't move data, so nothing was changed.");

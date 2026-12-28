@@ -28,6 +28,9 @@ it("allows the role exactly these rights and no others", async () => {
   );
   expect(rows.map((row) => row.right).sort()).toEqual([
     "public.categories SELECT",
+    "public.company_settings INSERT",
+    "public.company_settings SELECT",
+    "public.company_settings UPDATE",
     "public.customers SELECT",
     "public.order_items INSERT",
     "public.order_items SELECT",

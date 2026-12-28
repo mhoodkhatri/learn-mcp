@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => ({
       HYPERDRIVE: bindings.hyperdrive({ id: "2ed566412b4e406d9798fec6f8789787" }),
       // The large retailer's own database: the step-07 branch of the Neon project learn-mcp-retailer, with the same role.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({ id: "8d6609f592254613be8bf9d525898970" }),
+      // A quick copy of each company's settings (src/settings.ts). Neon keeps the real ones.
+      SETTINGS_CACHE: bindings.kv({ id: "1a8fa4c1d8e74209ae4087c0db6f308d" }),
     },
   },
 }));
