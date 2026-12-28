@@ -21,7 +21,7 @@ it("takes the company and user from the token, and the role from the database", 
   expect(result).toEqual({
     ok: true,
     clientId: "app",
-    tenant: { orgId: bilal.orgId, userId: bilal.userId, role: "admin", tier: "shared", requestId: expect.any(String) },
+    tenant: { orgId: bilal.orgId, userId: bilal.userId, role: "admin", tier: "shared", binding: "HYPERDRIVE", requestId: expect.any(String) },
   });
 });
 
@@ -81,13 +81,14 @@ it("gives the same answer when an input names another company", async () => {
     ["compare_designs", {}],
     ["list_company_members", {}],
   ];
-  await Promise.all(
-    calls.map(async ([tool, args]) => {
-      const [honest, tricked] = await Promise.all([callToolAs(bilal, tool, args), callToolAs(bilal, tool, { ...args, ...sneaky })]);
-      expect(honest.isError).toBe(false);
-      expect(tricked).toEqual(honest);
-    }),
-  );
+  const compare = async ([tool, args]: (typeof calls)[number]) => {
+    const [honest, tricked] = await Promise.all([callToolAs(bilal, tool, args), callToolAs(bilal, tool, { ...args, ...sneaky })]);
+    expect(honest.isError).toBe(false);
+    expect(tricked).toEqual(honest);
+  };
+  // Three tools at a time: opening every connection at once can fail on a slow network.
+  await Promise.all(calls.slice(0, 3).map(compare));
+  await Promise.all(calls.slice(3).map(compare));
   // The tool that writes is stricter: it refuses the whole call.
   const order = { customer: "Bilal Only Shop", items: [{ product: "Jute Bag", quantity: 1 }] };
   expect((await callToolAs(bilal, "create_order", { ...order, ...sneaky })).isError).toBe(true);

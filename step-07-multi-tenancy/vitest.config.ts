@@ -12,6 +12,9 @@ const branchUrl = existsSync(file) ? parseEnv(readFileSync(file, "utf8")).NEON_T
 let testUrl = "";
 // If there is no test branch, this address leads nowhere, so a test can never fall back to your dev branch.
 let connectorUrl = "postgres://nobody:nothing@localhost:1/none";
+// The same two addresses for a second test database, which plays the retailer's own.
+let retailerUrl = "";
+let retailerConnectorUrl = connectorUrl;
 if (branchUrl?.startsWith("postgres")) {
   const url = new URL(directUrl(branchUrl));
   url.pathname = `/learn_mcp_test_${Date.now()}`;
@@ -21,13 +24,18 @@ if (branchUrl?.startsWith("postgres")) {
   url.username = "sales_connector";
   url.password = `Aa1!${createHmac("sha256", branchUrl).update("sales_connector").digest("hex")}`;
   connectorUrl = url.href;
+  const inRetailer = (address: string) => address.replace(/(learn_mcp_test_\d+)/, "$1_retailer");
+  retailerUrl = inRetailer(testUrl);
+  retailerConnectorUrl = inRetailer(connectorUrl);
   // How the global setup, which runs in this same process, learns both addresses.
   process.env.NEON_TEST_BRANCH_URL = branchUrl;
   process.env.TEST_DATABASE_URL = testUrl;
   process.env.TEST_CONNECTOR_URL = connectorUrl;
+  process.env.TEST_RETAILER_URL = retailerUrl;
 }
-// Where the HYPERDRIVE binding leads in this run. A value set here wins over the one in .env.
+// Where the two HYPERDRIVE bindings lead in this run. A value set here wins over the one in .env.
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = connectorUrl;
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_RETAILER = retailerConnectorUrl;
 
 // Runs the tests inside the real Workers runtime, using the same config we deploy with.
 export default defineConfig({
@@ -41,6 +49,7 @@ export default defineConfig({
           TEST_MIGRATIONS: await readD1Migrations("./migrations"),
           // Only tests get the owner's string, to prepare data and look at everything (test/owner-db.ts).
           TEST_OWNER_URL: testUrl,
+          TEST_RETAILER_OWNER_URL: retailerUrl,
         },
       },
     })),

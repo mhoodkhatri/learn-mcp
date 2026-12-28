@@ -7,6 +7,7 @@ declare global {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
       TEST_OWNER_URL: string;
+      TEST_RETAILER_OWNER_URL: string;
     }
   }
 }

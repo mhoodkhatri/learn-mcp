@@ -222,8 +222,9 @@ const protectedMcp = requireMcpAuth(
   async (request, claims) => {
     const result = await resolveTenant(claims);
     if (!result.ok) {
-      // The token is real, but the person may no longer use this company: 403 Forbidden, with the reason.
-      return Response.json({ jsonrpc: "2.0", error: { code: -32003, message: result.reason }, id: null }, { status: 403 });
+      // The token is real, but the person may no longer use this company (403 Forbidden), or our database
+      // could not say where the company's data is (503, try again later).
+      return Response.json({ jsonrpc: "2.0", error: { code: -32003, message: result.reason }, id: null }, { status: result.status });
     }
     // Pass the tenant context to the MCP handler. The SDK hands it to createServer above, never to the model.
     const token = request.headers.get("authorization")?.replace(/^(Bearer|DPoP) /i, "") ?? "";

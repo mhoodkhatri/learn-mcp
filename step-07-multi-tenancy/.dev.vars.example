@@ -6,5 +6,7 @@ BETTER_AUTH_SECRET=replace-with-a-long-random-value
 #   .env                   how `npm run dev` reaches step-07-dev as sales_connector (see .env.example)
 #   .dev.vars.owner-dev    DATABASE_URL=<owner, step-07-dev>            used by `npm run migrate` and `seed`
 #   .dev.vars.owner-step   DATABASE_URL=<owner, step-07>                used by `npm run migrate:step` and `seed:step`
+#                          Both owner files also hold DATABASE_URL_RETAILER=<owner, the same branch of learn-mcp-retailer>
+#                          for `npm run migrate:all` and `migrate:all:step`
 #   .dev.vars.neon-test    NEON_TEST_BRANCH_URL=<owner, step-07-test>   used by `npm test`
 #   .dev.vars.production   BETTER_AUTH_SECRET=<another random value>    sent with the first deploy

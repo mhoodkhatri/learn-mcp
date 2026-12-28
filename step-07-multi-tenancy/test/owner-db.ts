@@ -16,5 +16,8 @@ const connect = async <T>(connectionString: string, work: (db: Client) => Promis
 /** Works as the owner, to prepare data and look at everything. Tests only: the server has no such string. */
 export const asOwner = <T>(work: (db: Client) => Promise<T>) => connect(env.TEST_OWNER_URL, work);
 
+/** The same, in the test database that plays the retailer's own. */
+export const asRetailerOwner = <T>(work: (db: Client) => Promise<T>) => connect(env.TEST_RETAILER_OWNER_URL, work);
+
 /** Works as the server's own role, but without the READ ONLY transaction, to see what the role alone may do. */
 export const asConnector = <T>(work: (db: Client) => Promise<T>) => connect(env.HYPERDRIVE.connectionString, work);

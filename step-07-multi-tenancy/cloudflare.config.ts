@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => ({
       // The password is stored inside Hyperdrive. This ID only names the setup, so it isn't a secret.
       // `npm run dev` and the tests skip Hyperdrive and use the connection string in .env or from vitest.config.ts.
       HYPERDRIVE: bindings.hyperdrive({ id: "2ed566412b4e406d9798fec6f8789787" }),
+      // The large retailer's own database, in its own Neon project. The zeros are a placeholder until it exists.
+      HYPERDRIVE_RETAILER: bindings.hyperdrive({ id: "00000000000000000000000000000000" }),
     },
   },
 }));

@@ -1,9 +1,10 @@
 // Runs in Node, once before and once after the whole test run (Vitest calls it a global setup).
-// It makes a brand new, empty database on the Neon test branch, applies our migrations to it,
-// and deletes it at the end. It never changes a database that already existed.
+// It makes two brand new, empty databases on the Neon test branch (the shared one, and one that plays the
+// retailer's own), applies our migrations to both, and deletes them at the end. It never changes a database that already existed.
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { Client, escapeLiteral } from "pg";
+import { migrateEach, withDatabase } from "../scripts/migrate-all.ts";
 import { applyMigrations, directUrl } from "../scripts/migrate.ts";
 
 const connect = async (connectionString: string) => {
@@ -28,14 +29,15 @@ export default async function setup() {
   const branchUrl = process.env.NEON_TEST_BRANCH_URL;
   const testUrl = process.env.TEST_DATABASE_URL;
   const connectorUrl = process.env.TEST_CONNECTOR_URL;
+  const retailerUrl = process.env.TEST_RETAILER_URL;
   // Not set up yet: say so and carry on. The database tests then fail, so this can't go unnoticed.
-  if (!branchUrl || !testUrl || !connectorUrl) {
+  if (!branchUrl || !testUrl || !connectorUrl || !retailerUrl) {
     console.warn("\nNo Neon test branch: paste its connection string into .dev.vars.neon-test. The database tests will fail until then.\n");
     return;
   }
 
-  // Our own generated name (see vitest.config.ts), never outside input, so it is safe inside the SQL.
-  const name = new URL(testUrl).pathname.slice(1);
+  // Our own generated names (see vitest.config.ts), never outside input, so they are safe inside the SQL.
+  const names = [testUrl, retailerUrl].map((url) => new URL(url).pathname.slice(1));
   // Each job opens its own short connection. One left waiting through the whole run can drop, and then the cleanup fails.
   const onBranch = async (work: (branch: Client) => Promise<unknown>) => {
     const branch = await connect(directUrl(branchUrl));
@@ -45,16 +47,19 @@ export default async function setup() {
       await branch.end();
     }
   };
-  const removeDatabase = () => onBranch((branch) => branch.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));
+  const removeDatabases = () =>
+    onBranch(async (branch) => {
+      for (const name of names) await branch.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    });
 
   await onBranch(async (branch) => {
     // Remove databases that a broken run left behind. The name holds the time it was made; an hour is far longer than a run.
-    const { rows } = await branch.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname ~ '^learn_mcp_test_[0-9]+$'");
+    const { rows } = await branch.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname ~ '^learn_mcp_test_[0-9]+(_retailer)?$'");
     for (const { datname } of rows) {
-      const madeAt = Number(datname.replace("learn_mcp_test_", ""));
+      const madeAt = Number.parseInt(datname.replace("learn_mcp_test_", ""), 10);
       if (Date.now() - madeAt > 60 * 60 * 1000) await branch.query(`DROP DATABASE IF EXISTS ${datname} WITH (FORCE)`);
     }
-    await branch.query(`CREATE DATABASE ${name}`);
+    for (const name of names) await branch.query(`CREATE DATABASE ${name}`);
   });
 
   try {
@@ -64,7 +69,11 @@ export default async function setup() {
       await branch.query("SELECT pg_advisory_lock(hashtext('sales_connector'))");
       const db = await connect(testUrl);
       try {
-        await applyMigrations(db, join(import.meta.dirname, "..", "db", "migrations"));
+        // The same function as `npm run migrate:all`, so every test run also tries it on two real databases.
+        const folder = join(import.meta.dirname, "..", "db", "migrations");
+        const results = await migrateEach([testUrl, retailerUrl], (url) => withDatabase(url, (each) => applyMigrations(each, folder)));
+        const failed = results.find((result) => !result.ok);
+        if (failed) throw new Error(failed.note); // never the address: it holds a password
         // The password stays the same on this branch, so normally the login already works. Setting it again
         // each time would make Neon refuse logins for a moment, also in a test run beside this one.
         if (!(await canLogIn(connectorUrl))) {
@@ -77,8 +86,8 @@ export default async function setup() {
       }
     });
   } catch (error) {
-    await removeDatabase();
+    await removeDatabases();
     throw error;
   }
-  return removeDatabase;
+  return removeDatabases;
 }

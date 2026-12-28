@@ -1,4 +1,5 @@
 import { findMembership, type Role } from "./auth.ts";
+import { findRoute, logProblem } from "./db.ts";
 
 /**
  * Which database a company's sales data lives in. "shared": the shared tables, kept apart by row-level
@@ -13,12 +14,15 @@ export type Tier = "shared" | "dedicated";
  * - orgId and userId come from the access token, which Better Auth signed and requireMcpAuth verified.
  * - role is looked up in the database on every request, not stored in the token, so if an admin
  *   removes or demotes someone, it takes effect on their very next call.
+ * - tier and binding come from our own tenants table. Only the router in db.ts uses them.
  */
 export interface TenantContext {
   readonly orgId: string;
   readonly userId: string;
   readonly role: Role;
   readonly tier: Tier;
+  /** The name of the connection to the company's database, such as HYPERDRIVE. */
+  readonly binding: string;
   /** A new ID for each request, made here, so log lines about the same call can be found together. */
   readonly requestId: string;
 }
@@ -31,7 +35,7 @@ interface AccessTokenClaims {
 }
 
 /** clientId is the app the person connected (Claude, ChatGPT, the Inspector...). Only the MCP library needs it. */
-export type ResolveTenantResult = { ok: true; tenant: TenantContext; clientId: string } | { ok: false; reason: string };
+export type ResolveTenantResult = { ok: true; tenant: TenantContext; clientId: string } | { ok: false; status: 403 | 503; reason: string };
 
 /** The only place that decides which company a request is for. */
 export async function resolveTenant(claims: AccessTokenClaims): Promise<ResolveTenantResult> {
@@ -39,15 +43,23 @@ export async function resolveTenant(claims: AccessTokenClaims): Promise<ResolveT
   const orgId = typeof claims.org_id === "string" ? claims.org_id : null;
   const clientId = typeof claims.azp === "string" ? claims.azp : null;
   if (!userId || !orgId || !clientId) {
-    return { ok: false, reason: "This token does not say which user and company it is for. Connect the server again." };
+    return { ok: false, status: 403, reason: "This token does not say which user and company it is for. Connect the server again." };
   }
 
   const membership = await findMembership(userId, orgId);
   if (!membership) {
-    return { ok: false, reason: "You are no longer a member of the company you connected with. Connect again and choose a company you belong to." };
+    return { ok: false, status: 403, reason: "You are no longer a member of the company you connected with. Connect again and choose a company you belong to." };
   }
-  // Every company is on the shared tier until the tenants table arrives (instruction 4).
-  return { ok: true, tenant: { orgId, userId, role: membership.role, tier: "shared", requestId: crypto.randomUUID() }, clientId };
+
+  const who = { orgId, userId, requestId: crypto.randomUUID() };
+  try {
+    const { tier, binding } = await findRoute(who);
+    return { ok: true, tenant: { ...who, role: membership.role, tier, binding }, clientId };
+  } catch (error) {
+    // We don't know where this company's data is, so we refuse. Treating it as shared would be a guess.
+    logProblem(who, "Looking up the company's database failed", error);
+    return { ok: false, status: 503, reason: "The server could not look up your company just now. Wait a few seconds and try again." };
+  }
 }
 
 /** A Workers KV key that starts with the company: tenantKey(tenant, "settings") is "org:<orgId>:settings". */

@@ -1,6 +1,7 @@
 import { Client, DatabaseError, types } from "pg";
 import { env, waitUntil } from "cloudflare:workers";
-import type { TenantContext, TenantEnvelope } from "./tenant.ts";
+import { DEDICATED_BINDINGS, SHARED_BINDING } from "./databases.ts";
+import type { TenantContext, TenantEnvelope, Tier } from "./tenant.ts";
 
 // How pg hands two kinds of value to our code:
 // - Totals and counts are "bigint" in Postgres, and pg returns those as text. We want numbers.
@@ -29,27 +30,58 @@ export async function inTenantTransaction<T>(db: Client, orgId: string, work: (d
   }
 }
 
+/** Which database a company is in: its tier, and the name of the connection that leads there. */
+export interface Route {
+  tier: Tier;
+  binding: string;
+}
+
+/**
+ * The tenant router: the only place that turns a company's tier into a database. It never guesses. A dedicated
+ * company whose connection is missing gets an error, because falling back to the shared database would show the
+ * wrong data, and save new orders in the wrong place.
+ */
+function connectionStringFor({ tier, binding }: Route): string {
+  const allowed = tier === "shared" ? [SHARED_BINDING] : DEDICATED_BINDINGS;
+  const hyperdrive = allowed.includes(binding) ? (env as unknown as Record<string, Hyperdrive | undefined>)[binding] : undefined;
+  if (!hyperdrive) throw new Error(`No ${tier} database connection is named ${binding}`);
+  return hyperdrive.connectionString;
+}
+
+/** Looks up a company's row in the tenants table, which is always in the shared database. No row means shared. */
+export async function findRoute(who: TenantEnvelope): Promise<Route> {
+  const shared: Route = { tier: "shared", binding: SHARED_BINDING };
+  const { rows } = await runIn(shared, who, (db) => db.query<Route>("SELECT tier, binding FROM tenants WHERE org_id = $1", [who.orgId]), "READ ONLY");
+  return rows[0] ?? shared;
+}
+
 /**
  * The only way to the business database. `tenant` is the verified context (see tenant.ts), so the company comes
  * from the token, never from a tool's input. Read-only unless a tool asks for "READ WRITE", and then
- * all of its work is saved, or none of it.
+ * all of its work is saved, or none of it. The tool never learns which database it got.
+ */
+export const forTenant = <T>(tenant: TenantContext, work: (db: Client) => Promise<T>, mode: Mode = "READ ONLY"): Promise<T> => runIn(tenant, tenant, work, mode);
+
+/**
+ * Opens the database that `route` leads to, and does the work there as the company in `who`. Row-level security
+ * is on in every database, also a dedicated one.
  *
- * Each request gets its own connection, because a Worker must not share one between requests. That is cheap,
+ * Each call gets its own connection, because a Worker must not share one between requests. That is cheap,
  * because it only reaches Hyperdrive, which keeps the real Neon connections open and lends us one per transaction.
  */
-export async function forTenant<T>(tenant: TenantContext, work: (db: Client) => Promise<T>, mode: Mode = "READ ONLY"): Promise<T> {
-  const db = new Client({ connectionString: env.HYPERDRIVE.connectionString, connectionTimeoutMillis: 20_000 });
+async function runIn<T>(route: Route, who: TenantEnvelope, work: (db: Client) => Promise<T>, mode: Mode): Promise<T> {
+  const db = new Client({ connectionString: connectionStringFor(route), connectionTimeoutMillis: 20_000 });
 
   // If the connection drops, pg emits an "error" event. With no listener, that would crash the request.
-  db.on("error", (error) => logProblem(tenant, "Database connection dropped", error));
+  db.on("error", (error) => logProblem(who, "Database connection dropped", error));
 
   try {
     await db.connect();
-    return await inTenantTransaction(db, tenant.orgId, work, mode);
+    return await inTenantTransaction(db, who.orgId, work, mode);
   } finally {
     // Runs whether the work succeeded or failed. waitUntil closes the connection in the
     // background, so the user doesn't wait for it.
-    waitUntil(db.end().catch((error: unknown) => logProblem(tenant, "Could not close the connection", error)));
+    waitUntil(db.end().catch((error: unknown) => logProblem(who, "Could not close the connection", error)));
   }
 }
 

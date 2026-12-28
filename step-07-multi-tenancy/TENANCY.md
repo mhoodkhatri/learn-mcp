@@ -2,7 +2,7 @@
 
 - **Server:** `learn-mcp-step-07`, Stockroom's sales assistant
 - **Date:** 2026-12-27
-- **Status:** decided. Instruction 3 is built. Instructions 4 to 7 follow.
+- **Status:** decided. Instruction 3 is built. Instruction 4's code is built, but its migration has only run on test databases, and the retailer's real database does not exist yet. Instructions 5 to 7 follow.
 
 ## 1. What a tenant is, and the main rule
 
@@ -53,13 +53,13 @@ This hybrid approach gives smaller customers an affordable shared environment wh
 | --- | --- |
 | Shared database with `org_id` and RLS | Built in step 06 |
 | Company from the verified token, membership and role checked on every request | Built (`src/tenant.ts`) |
-| Tier (the company's plan) in the tenant context, from server-side configuration | The field is built (instruction 3), and every company is `shared`. Planned: instruction 4 adds the `tenants` table it is read from |
-| Tenant router: picks the database from the company in the token and its tier | Planned: instruction 4 |
-| Dedicated database for an enterprise company | Planned: instruction 4 |
-| Migrations applied to the shared and every dedicated database | Planned: instruction 4. Today the script runs on one database at a time |
-| Tenant boundaries on every business query, in Neon | Built for the shared database (RLS). Planned for the dedicated one: instruction 4 |
+| Tier (the company's plan) in the tenant context, from server-side configuration | Built: read from the `tenants` table on every request. Migration `008` still has to run on the real databases |
+| Tenant router: picks the database from the company in the token and its tier | Built (`connectionStringFor` in `src/db.ts`) |
+| Dedicated database for an enterprise company | Tested with a temporary database. The real one is planned: instruction 4, part B |
+| Migrations applied to the shared and every dedicated database | Built: `npm run migrate:all` (dev) and `npm run migrate:all:step` (live) |
+| Tenant boundaries on every business query, in Neon | Built with RLS, in the shared database and in any dedicated one |
 | Tenant boundaries in the sign-in database (D1) | Built as a `WHERE` on the company, because D1 has no RLS |
-| Proof, with cross-tenant tests on both tiers | Planned: instruction 7. The step 06 tests cover the shared tier |
+| Proof, with cross-tenant tests on both tiers | Planned: instruction 7. `test/router.test.ts` already covers the router on both tiers |
 
 ### Why this choice
 
@@ -80,6 +80,20 @@ A reason we can write down:
 - its own backup or restore schedule
 
 "To be safe" is not enough, because RLS already keeps the rows apart.
+
+### How the router works
+
+1. `resolveTenant` reads the company from the verified token and checks membership.
+2. It looks the company up in the `tenants` table (`org_id`, `tier`, `binding`), always in the shared database, because the server must read it before it knows which database to open. It isn't in D1, which holds only sign-in data.
+3. `forTenant` opens the database that `binding` names, and sets the company for one transaction.
+
+It never guesses:
+
+- **No row** means `shared`, so an ordinary new company needs no setup.
+- **The lookup fails:** the request is refused with 503. It is never treated as shared.
+- **The connection is missing, or doesn't fit the tier:** the call fails. It never falls back to the shared database.
+
+The server's login can only read `tenants`. A person changes it with `npm run set-tier`, which refuses a company that already has data or a tier, and a database that another company uses.
 
 ## 4. Where the dedicated database lives
 
@@ -105,7 +119,7 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 | --- | --- | --- |
 | `answer_business_question`, `get_sales_summary`, `list_orders`, `describe_schema`, `compare_designs` (`src/index.ts`) | `tenant.orgId`, inside a read-only `forTenant` transaction | Built |
 | `create_order` (`src/index.ts`, `src/create-order.ts`) | Same, in a read-write transaction | Built |
-| `forTenant` (`src/db.ts`) | Takes the whole tenant context and sets `app.tenant_id` for one transaction, always on the shared database | Planned: the tenant router picks the database here (instruction 4). Tools never see the tier |
+| `forTenant` (`src/db.ts`) | Takes the whole tenant context. The router picks the database, then `app.tenant_id` is set for one transaction | Built. No tool uses the tier |
 | `list_company_members` (`src/index.ts`, `src/members.ts`) | `tenant.orgId` in a `WHERE`, after an admin check | Built. More cross-tenant tests in instruction 7 |
 | Membership and role check (`src/auth.ts`) | User and company from the token | Built. Called only by the tenant module |
 | `list_orders` cursor (`src/orders.ts`) | Holds a date and an order number, no company. It can't open another company's orders | No change |
@@ -126,7 +140,10 @@ The dedicated database gets **the same numbered migrations**, so it also has `or
 
 - **Hyperdrive configs.** The free plan allows 10 per account. This step will use two (shared and dedicated), and later steps may each need two more, so old ones must be deleted after grading.
 - **Neon's free plan.** It restores only the last 6 hours, and has no compliance certifications. A real enterprise contract would need a paid plan.
-- **More databases, more work.** Every migration must run on every tenant database. Instruction 4 adds one script that does this.
+- **More databases, more work.** Every migration must run on every tenant database. `npm run migrate:all` tries each one, lists any that failed, and notices a company whose database has no owner string in its file. After a failure, the databases can differ until it is run again.
+- **No data is moved.** A company must be made dedicated before it has data. Moving one that already has sales, in either direction, would be a separate job.
+- **One more trip to the database.** Looking up the tier adds a short query to every request, and the shared database must be up for dedicated companies too.
+- **Sample data.** The first migration loads the demo company's sample sales, so a dedicated database holds those rows as well. RLS hides them. A real client's database should not have them.
 - **Invitations.** To be written in instruction 5.
 - **Test results.** Not run yet. To be recorded here in instruction 7.
 

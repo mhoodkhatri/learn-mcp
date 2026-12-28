@@ -34,6 +34,7 @@ it("allows the role exactly these rights and no others", async () => {
     "public.orders INSERT",
     "public.orders SELECT",
     "public.products SELECT",
+    "public.tenants SELECT",
     "staging.flat_sales SELECT",
   ]);
 });
