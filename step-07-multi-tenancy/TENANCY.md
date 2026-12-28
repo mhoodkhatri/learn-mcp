@@ -2,7 +2,7 @@
 
 - **Server:** `learn-mcp-step-07`, Stockroom's sales assistant
 - **Date:** 2026-12-27
-- **Status:** decided. Instruction 3 is built. Instruction 4's code is built, but its migration has only run on test databases, and the retailer's real database does not exist yet. Instructions 5 to 7 follow.
+- **Status:** decided. Instructions 3 and 4 are built, and the retailer's database exists. No company uses it yet. Instructions 5 to 7 follow.
 
 ## 1. What a tenant is, and the main rule
 
@@ -53,9 +53,9 @@ This hybrid approach gives smaller customers an affordable shared environment wh
 | --- | --- |
 | Shared database with `org_id` and RLS | Built in step 06 |
 | Company from the verified token, membership and role checked on every request | Built (`src/tenant.ts`) |
-| Tier (the company's plan) in the tenant context, from server-side configuration | Built: read from the `tenants` table on every request. Migration `008` still has to run on the real databases |
+| Tier (the company's plan) in the tenant context, from server-side configuration | Built: read from the `tenants` table on every request |
 | Tenant router: picks the database from the company in the token and its tier | Built (`connectionStringFor` in `src/db.ts`) |
-| Dedicated database for an enterprise company | Tested with a temporary database. The real one is planned: instruction 4, part B |
+| Dedicated database for an enterprise company | Built: Neon project `learn-mcp-retailer`, reached through its own Hyperdrive config. No company is on this tier yet |
 | Migrations applied to the shared and every dedicated database | Built: `npm run migrate:all` (dev) and `npm run migrate:all:step` (live) |
 | Tenant boundaries on every business query, in Neon | Built with RLS, in the shared database and in any dedicated one |
 | Tenant boundaries in the sign-in database (D1) | Built as a `WHERE` on the company, because D1 has no RLS |
@@ -97,7 +97,7 @@ The server's login can only read `tenants`. A person changes it with `npm run se
 
 ## 4. Where the dedicated database lives
 
-**Decision: a separate Neon project,** created in instruction 4. It does not exist yet.
+**Decision: a separate Neon project,** `learn-mcp-retailer`, created in instruction 4. Like the shared project, it has a branch `step-07` (live) and a branch `step-07-dev`.
 
 | | Separate Neon project (chosen) | A second database on the `step-07` branch |
 | --- | --- | --- |
