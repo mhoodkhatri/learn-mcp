@@ -179,8 +179,13 @@ Results on 28 December 2026, on the test databases, with the step's code as in c
 | `test/tenancy/other-doors.test.ts`: guessed bookmarks, queries with no `WHERE`, the settings cache, connecting to a company the user isn't in, a removed person | 11 of 11 passed |
 | `test/data-matrix.test.ts` | 4 of 4 passed |
 | `test/auth.test.ts` and `test/invitations.test.ts` | 26 of 26 passed |
-| The full `npm test` in one go, with these new files | Not run yet |
-| The deployed server, in Claude and ChatGPT | Not run yet |
+| The full `npm test` in one go (29 December 2026) | 169 of 169 passed, in 28 minutes |
+| The same tests after two small text changes (29 and 30 December 2026) | All 169 passed, but in several runs, because the Wi-Fi kept dropping |
+| The local server (`npm run dev`), 30 December 2026: two companies, one in each database, plus one member who joined and was removed | Passed: nothing crossed |
+| The deployed server, in Claude, ChatGPT and the MCP Inspector, 29 and 30 December 2026 | One company only: requests for another company's data showed nothing |
+| The deployed server with two companies | Not run yet |
+
+The full run needed a change to the `test` line in `package.json`. Four test files each need the retailer's database, and only one company may own it, so they now run one after another, each with new databases. Two earlier full runs, on 28 December, did not pass: in the first those files got in each other's way and some connections were cut, and in the second the connection to Neon was lost.
 
 A test is only useful if it fails when the protection is gone. So on the same day ten bugs were planted, in memory only, to see if the tests notice:
 

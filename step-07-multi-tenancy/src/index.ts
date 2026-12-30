@@ -126,7 +126,7 @@ function createServer(context: McpRequestContext) {
     {
       title: "Create an order",
       description:
-        "Save a new sales order for the user's company. Use this only when the user asks to record or place an order. Before calling, make sure the user has told you the customer, each product and each quantity; ask for anything missing instead of guessing. You can't set prices: today's price of each product is used, and the reply shows it. The customer and products must already exist. Each call saves another order, so never repeat a call that succeeded. If it returns an error about the request, nothing was saved: fix it and call again.",
+        "Save a new sales order for the user's company. Use this only when the user asks to record or place an order. Before calling, make sure the user has told you the customer, each product and each quantity; ask for anything missing instead of guessing. If a name the user gave isn't exactly the name of one customer or product, ask which one they mean before you save. You can't set prices: today's price of each product is used, and the reply shows it. The customer and products must already exist. Each call saves another order, so never repeat a call that succeeded. If it returns an error about the request, nothing was saved: fix it and call again.",
       inputSchema: createOrderInput,
       outputSchema: createOrderOutput,
       // It adds a record and never changes or removes one, so it isn't destructive. Calling it twice makes two orders, so it isn't idempotent.
@@ -265,8 +265,9 @@ function createServer(context: McpRequestContext) {
         return errorResult("Nothing to change. Send at least one of currency, fiscal_year_start_month or sales_threshold.");
       }
       try {
-        const { settings, cacheCleared } = await updateSettings(tenant, change);
-        return dataResult(cacheCleared ? settings : { ...settings, note: "Saved, but get_company_settings may show the old settings for up to 5 minutes." });
+        const { settings } = await updateSettings(tenant, change);
+        // Always said: even when the cached copy was deleted, another Cloudflare location can hold it a little longer.
+        return dataResult({ ...settings, note: "Saved, but get_company_settings may show the old settings for up to 5 minutes." });
       } catch (error) {
         logProblem(tenant, "Changing the settings failed", error);
         return errorResult("The database had a problem, and the change may or may not have been saved. Use get_company_settings to check before trying again.");

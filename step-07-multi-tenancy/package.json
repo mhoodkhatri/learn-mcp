@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev",
-    "test": "vitest run --exclude test/data-matrix.test.ts && vitest run test/data-matrix.test.ts",
+    "test": "vitest run --maxWorkers=3 --exclude test/router.test.ts --exclude test/settings.test.ts --exclude test/tenancy/tools.test.ts --exclude test/tenancy/other-doors.test.ts --exclude test/data-matrix.test.ts && vitest run test/router.test.ts && vitest run test/settings.test.ts && vitest run test/tenancy/tools.test.ts && vitest run test/tenancy/other-doors.test.ts && vitest run test/data-matrix.test.ts",
     "typecheck": "cf workers types && tsc",
     "deploy": "cf deploy",
     "build": "cf build",

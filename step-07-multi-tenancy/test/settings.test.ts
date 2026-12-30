@@ -15,6 +15,8 @@ beforeAll(async () => {
 }, 120_000);
 
 const DEFAULTS = { currency: "PKR", fiscal_year_start_month: 7, sales_threshold: null };
+// Every change is answered with this warning, because a cached copy of the old settings may live a little longer.
+const NOTE = "Saved, but get_company_settings may show the old settings for up to 5 minutes.";
 const read = async (user: TestUser) => (await callToolAs(user, "get_company_settings")).data;
 const change = (user: TestUser, settings: Record<string, unknown>) => callToolAs(user, "update_company_settings", settings);
 const keyOf = (user: TestUser) => `org:${user.orgId}:settings`;
@@ -44,14 +46,14 @@ it.each([
 
 it("shows a change straight away, keeps the other settings, and saves it only in the company's own database", async () => {
   expect(await read(bilal)).toEqual(DEFAULTS); // now the defaults are in the cache, so the change below must clear them
-  expect((await change(bilal, { currency: "USD", sales_threshold: 5000 })).data).toEqual({ ...DEFAULTS, currency: "USD", sales_threshold: 5000 });
+  expect((await change(bilal, { currency: "USD", sales_threshold: 5000 })).data).toEqual({ ...DEFAULTS, currency: "USD", sales_threshold: 5000, note: NOTE });
   expect((await change(rashid, { currency: "AED" })).isError).toBe(false);
 
   expect(await read(bilal)).toEqual({ ...DEFAULTS, currency: "USD", sales_threshold: 5000 });
   expect(await read(rashid)).toEqual({ ...DEFAULTS, currency: "AED" });
 
   // null switches the threshold off, and leaving currency out keeps it.
-  expect((await change(bilal, { sales_threshold: null })).data).toEqual({ ...DEFAULTS, currency: "USD" });
+  expect((await change(bilal, { sales_threshold: null })).data).toEqual({ ...DEFAULTS, currency: "USD", note: NOTE });
   expect(await read(bilal)).toEqual({ ...DEFAULTS, currency: "USD" });
 
   const companies = async (db: Client) => (await db.query<{ org_id: string }>("SELECT org_id FROM company_settings")).rows.map((row) => row.org_id);
@@ -83,7 +85,7 @@ it("answers from the company's own cached copy, which expires, and ignores a cop
   expect(secondsLeft).toBeLessThanOrEqual(301);
 });
 
-it("still gives the right settings when the cache is down, and says so when it can't clear it", async () => {
+it("still gives the right settings when the cache is down, and still saves a change when it can't clear it", async () => {
   await setRole(sana, "admin");
   const down = () => Promise.reject(new Error("KV is down"));
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
