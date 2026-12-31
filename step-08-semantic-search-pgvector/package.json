@@ -1,0 +1,44 @@
+{
+  "name": "learn-mcp-step-08",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "test": "vitest run --maxWorkers=3 --exclude test/router.test.ts --exclude test/settings.test.ts --exclude test/tenancy/tools.test.ts --exclude test/tenancy/other-doors.test.ts --exclude test/data-matrix.test.ts && vitest run test/router.test.ts && vitest run test/settings.test.ts && vitest run test/tenancy/tools.test.ts && vitest run test/tenancy/other-doors.test.ts && vitest run test/data-matrix.test.ts",
+    "typecheck": "cf workers types && tsc",
+    "deploy": "cf deploy",
+    "build": "cf build",
+    "connect-neon": "node scripts/connect-neon.ts",
+    "migrate": "node --env-file=.dev.vars.owner-dev scripts/migrate.ts",
+    "migrate:step": "node --env-file=.dev.vars.owner-step scripts/migrate.ts",
+    "migrate:all": "node --env-file=.dev.vars.owner-dev scripts/migrate-all.ts",
+    "migrate:all:step": "node --env-file=.dev.vars.owner-step scripts/migrate-all.ts",
+    "set-tier": "node --env-file=.dev.vars.owner-dev scripts/set-tier.ts",
+    "set-tier:step": "node --env-file=.dev.vars.owner-step scripts/set-tier.ts",
+    "seed": "node --env-file=.dev.vars.owner-dev scripts/seed-company.ts",
+    "seed:step": "node --env-file=.dev.vars.owner-step scripts/seed-company.ts",
+    "verify-email": "node scripts/verify-email.ts",
+    "auth:schema": "auth generate --config auth.schema.ts --output migrations/0001_better_auth.sql"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.31",
+    "@better-auth/mcp": "1.7.31",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.37.0",
+    "better-auth": "1.7.31",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.1.1",
+    "@cloudflare/vitest-plugin": "1.12.0",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "auth": "1.7.31",
+    "cf": "1.1.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,12 @@
+# Copy this file to .dev.vars (git-ignored) and fill in a real value. Never commit .dev.vars.
+# Make a secret with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-long-random-value
+
+# The other git-ignored files. The server never sees the owner's strings; only the scripts and tests do.
+#   .env                   how `npm run dev` reaches step-08-dev as sales_connector (see .env.example)
+#   .dev.vars.owner-dev    DATABASE_URL=<owner, step-08-dev>            used by `npm run migrate` and `seed`
+#   .dev.vars.owner-step   DATABASE_URL=<owner, step-08>                used by `npm run migrate:step` and `seed:step`
+#                          Both owner files also hold DATABASE_URL_RETAILER=<owner, the same branch of learn-mcp-retailer>
+#                          for `npm run migrate:all` and `migrate:all:step`
+#   .dev.vars.neon-test    NEON_TEST_BRANCH_URL=<owner, step-08-test>   used by `npm test`
+#   .dev.vars.production   BETTER_AUTH_SECRET=<another random value>    sent with the first deploy
