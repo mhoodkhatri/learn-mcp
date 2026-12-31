@@ -32,6 +32,15 @@ const ATTACKS: Record<string, { normal: (me: Company) => Call; naming?: (me: Com
       [{ product: `${victim.name} Hidden` }, '"matching":{"orders":0,'],
     ],
   },
+  search_sales_policy: {
+    normal: (me) => [{ question: "hidden rule" }, `${me.name} Hidden Rule`],
+    // Asks in the victim's own words. The nearest rule in the whole table is theirs, but only mine may come back.
+    naming: (me, victim) => [[{ question: `${victim.name} Hidden Rule` }, `${me.name} Hidden Rule`]],
+  },
+  find_products: {
+    normal: (me) => [{ looking_for: "hidden grain" }, `${me.name} Hidden Grain`],
+    naming: (me, victim) => [[{ looking_for: `${victim.name} Hidden Grain` }, `${me.name} Hidden Grain`]],
+  },
   // The four tools that change something.
   create_order: {
     normal: (me) => [{ customer: `${me.name} Hidden Shop`, items: [{ product: `${me.name} Hidden Rice`, quantity: 2 }] }, `${me.name} Hidden Shop`],

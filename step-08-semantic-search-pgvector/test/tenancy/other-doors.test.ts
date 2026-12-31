@@ -112,7 +112,7 @@ it("gives a removed person nothing: no tool with the old token, and no new token
   expect(renewed.status).toBe(200);
   const { access_token, refresh_token } = (await renewed.json()) as { access_token: string; refresh_token: string };
   const { tools } = (await rpcAs(omar, "tools/list")).result as { tools: { name: string }[] };
-  expect(tools).toHaveLength(12);
+  expect(tools).toHaveLength(14);
 
   await env.AUTH_DB.prepare("DELETE FROM member WHERE userId = ? AND organizationId = ?").bind(omar.userId, omar.orgId).run();
 

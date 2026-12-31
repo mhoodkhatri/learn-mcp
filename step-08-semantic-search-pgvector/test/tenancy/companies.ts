@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import type { Client } from "pg";
 import { makeDedicated } from "../../scripts/set-tier.ts";
+import { TEST_MODEL, testEmbedder } from "../../src/embeddings.ts";
+import { toVector } from "../../src/policies.ts";
 import { signUpAndConnect, type TestUser } from "../auth-helpers.ts";
 import { asOwner, asRetailerOwner } from "../owner-db.ts";
 
@@ -17,7 +19,8 @@ async function addMarkedData(db: Client, { orgId, name, price }: Company) {
   const run = (sql: string, ...values: unknown[]) => db.query(sql, [orgId, ...values]);
   await run("INSERT INTO customers (org_id, customer_id, name, email, city) VALUES ($1, 1, $2, $3, $4)", `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`);
   await run("INSERT INTO categories (org_id, category_id, name) VALUES ($1, 1, $2)", `${name} Hidden Goods`);
-  await run("INSERT INTO products (org_id, product_id, category_id, name, current_price) VALUES ($1, 1, 1, $2, $3)", `${name} Hidden Rice`, price);
+  const [rule, grain] = (await testEmbedder.embed([`${name} Hidden Rule`, `${name} Hidden Grain`])).map(toVector);
+  await run("INSERT INTO products VALUES ($1, 1, 1, $2, $3, $4, $5, $6)", `${name} Hidden Rice`, price, `${name} Hidden Grain`, grain, TEST_MODEL);
   await run("INSERT INTO orders (org_id, order_id, order_number, customer_id, order_date) VALUES ($1, 1, 1, 1, '2026-11-15')");
   await run("INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price) VALUES ($1, 1, 1, 1, $2)", price);
   await run(
@@ -27,7 +30,7 @@ async function addMarkedData(db: Client, { orgId, name, price }: Company) {
   );
   await run("INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold) VALUES ($1, 'PKR', 1, $2)", price);
   await run("INSERT INTO policy_documents (org_id, document_id, title) VALUES ($1, 'discounts', $2)", `${name} Hidden Discounts`);
-  await run("INSERT INTO policy_passages VALUES ($1, 'discounts', 1, $2, array_fill(1, ARRAY[1024])::vector, 'test')", `${name} Hidden Rule`);
+  await run("INSERT INTO policy_passages VALUES ($1, 'discounts', 1, $2, $3, $4)", `${name} Hidden Rule`, rule, TEST_MODEL);
 }
 
 /**
@@ -37,7 +40,7 @@ async function addMarkedData(db: Client, { orgId, name, price }: Company) {
 export async function threeCompanies(): Promise<{ ayesha: Company; rashid: Company; xenia: Company }> {
   const make = async (name: string, price: number): Promise<Company> => {
     const user = await signUpAndConnect(name);
-    return { ...user, name, price, secrets: [user.orgId, user.email, `${name}'s company`, `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`, `${name} Hidden Goods`, `${name} Hidden Rice`, `${name} Hidden Discounts`, `${name} Hidden Rule`, String(price)] };
+    return { ...user, name, price, secrets: [user.orgId, user.email, `${name}'s company`, `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`, `${name} Hidden Goods`, `${name} Hidden Rice`, `${name} Hidden Grain`, `${name} Hidden Discounts`, `${name} Hidden Rule`, String(price)] };
   };
   const [ayesha, rashid, xenia] = await Promise.all([make("Ayesha", 71013), make("Rashid", 82027), make("Xenia", 93041)]);
   await asOwner(async (db) => {

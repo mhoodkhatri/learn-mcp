@@ -1,13 +1,16 @@
 /// <reference types="vite/types/importMeta.d.ts" />
 import type { Client } from "pg";
 import { beforeAll, expect, it } from "vitest";
+import { loadCompany } from "../scripts/embed-policies.ts";
 import { copySampleData } from "../scripts/seed-company.ts";
 import { compareDesigns, comparisonSchema } from "../src/compare.ts";
 import { createOrder } from "../src/create-order.ts";
 import { forTenant } from "../src/db.ts";
+import { testEmbedder } from "../src/embeddings.ts";
 import { listOrders } from "../src/orders.ts";
 import { answerQuestion, questionSchema } from "../src/questions.ts";
 import { describeSchema } from "../src/schema.ts";
+import { findProducts, searchPolicies, understand } from "../src/search.ts";
 import { groupBySchema, summarizeSales } from "../src/summary.ts";
 import { asOwner } from "./owner-db.ts";
 import { addOneSale } from "./two-companies.ts";
@@ -21,6 +24,10 @@ beforeAll(async () => {
   await asOwner(async (db) => {
     await copySampleData(db, "org_neighbour");
     await addOneSale(db, ME);
+    // The same rule in both companies, so a search that forgets its company would find two.
+    const rules = { documentId: "discounts", title: "Discounts", rules: [{ line: 3, content: "At most 5% off" }] };
+    await loadCompany(db, "org_neighbour", [rules], testEmbedder);
+    await loadCompany(db, ME, [rules], testEmbedder);
   });
 }, 120_000);
 
@@ -34,13 +41,15 @@ const runs: [name: string, run: (db: Client) => Promise<unknown>][] = [
   ...comparisonSchema.options.map((question) => [`compare ${question}`, (db) => compareDesigns(db, ME, question)] as (typeof runs)[number]),
   ["list_orders", (db) => listOrders(db, ME, { limit: 50 }, null)],
   ["list_orders with filters", (db) => listOrders(db, ME, { ...period, customer: "a", product: "a", limit: 50 }, ["2026-12-31", 1])],
+  ["search_sales_policy", async (db) => searchPolicies(db, ME, await understand(testEmbedder, "How much discount?"))],
+  ["find_products", async (db) => findProducts(db, ME, await understand(testEmbedder, "washing clothes"))],
   ["describe_schema", (db) => describeSchema(db, ME)],
   ["create_order", newOrder("Bilal Only Shop", "Jute Bag")],
   ["create_order, unknown customer", newOrder("City Mart", "Jute Bag")],
   ["create_order, unknown product", newOrder("Bilal Only Shop", "Basmati Rice 5kg")],
 ];
 
-const TABLES = /\b(customers|categories|products|orders|order_items|flat_sales)\b/;
+const TABLES = /\b(customers|categories|products|orders|order_items|flat_sales|policy_documents|policy_passages)\b/;
 
 /** Runs a tool's code, notes every query it sends, and undoes anything it saved. An error's text counts as an answer. */
 async function answerOf(db: Client, run: (db: Client) => Promise<unknown>) {

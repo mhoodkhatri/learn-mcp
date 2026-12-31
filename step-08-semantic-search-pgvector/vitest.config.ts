@@ -42,6 +42,8 @@ export default defineConfig({
   plugins: [
     cloudflareTest(async () => ({
       config: true,
+      // Never reach Cloudflare's real AI from a test: no login needed, no cost, and the same result every time.
+      remoteBindings: false,
       miniflare: {
         bindings: {
           // The tests get an empty local copy of the sign-in database. We read our migration files here,

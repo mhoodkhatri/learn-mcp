@@ -93,7 +93,7 @@ it("marks every tool as read-only except the ones that change something", async 
   });
   const line = (await response.text()).split("\n").find((text) => text.startsWith("data: "));
   const { tools } = JSON.parse(line!.slice("data: ".length)).result as { tools: { name: string; annotations: Record<string, boolean> }[] };
-  expect(tools.map((tool) => tool.name).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "get_company_settings", "get_sales_summary", "invite_member", "list_company_members", "list_my_companies", "list_orders", "remove_member", "update_company_settings"]);
+  expect(tools.map((tool) => tool.name).sort()).toEqual(["answer_business_question", "compare_designs", "create_order", "describe_schema", "find_products", "get_company_settings", "get_sales_summary", "invite_member", "list_company_members", "list_my_companies", "list_orders", "remove_member", "search_sales_policy", "update_company_settings"]);
   expect(tools.filter((tool) => !tool.annotations.readOnlyHint).map((tool) => tool.name)).toEqual(["create_order", "update_company_settings", "invite_member", "remove_member"]);
   expect(tools.find((tool) => tool.name === "create_order")!.annotations).toMatchObject({ destructiveHint: false, idempotentHint: false });
 });

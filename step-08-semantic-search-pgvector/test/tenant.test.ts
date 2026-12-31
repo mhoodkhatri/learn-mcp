@@ -65,7 +65,7 @@ it("has no tool that asks for a company or a user", async () => {
   });
   const line = (await response.text()).split("\n").find((l) => l.startsWith("data: ")) ?? "";
   const { tools } = JSON.parse(line.slice("data: ".length)).result as { tools: { name: string; inputSchema: unknown }[] };
-  expect(tools).toHaveLength(12);
+  expect(tools).toHaveLength(14);
   const fields = tools.flatMap((tool) => fieldNames(tool.inputSchema).map((field) => `${tool.name}.${field}`));
   expect(fields).toContain("create_order.quantity"); // proof that we really look inside lists
   expect(fields.filter((field) => /\.(org|organi[sz]ation|company|tenant|user|member)(_?(id|name|slug))?$/i.test(field))).toEqual([]);
@@ -82,6 +82,8 @@ it("gives the same answer when an input names another company", async () => {
     ["list_company_members", {}],
     ["list_my_companies", {}],
     ["get_company_settings", {}],
+    ["search_sales_policy", { question: "How much discount can I give?" }],
+    ["find_products", { looking_for: "a bag" }],
   ];
   const compare = async ([tool, args]: (typeof calls)[number]) => {
     const [honest, tricked] = await Promise.all([callToolAs(bilal, tool, args), callToolAs(bilal, tool, { ...args, ...sneaky })]);
@@ -91,7 +93,8 @@ it("gives the same answer when an input names another company", async () => {
   // Three tools at a time: opening every connection at once can fail on a slow network.
   await Promise.all(calls.slice(0, 3).map(compare));
   await Promise.all(calls.slice(3, 6).map(compare));
-  await Promise.all(calls.slice(6).map(compare));
+  await Promise.all(calls.slice(6, 9).map(compare));
+  await Promise.all(calls.slice(9).map(compare));
   // The tool that writes is stricter: it refuses the whole call.
   const order = { customer: "Bilal Only Shop", items: [{ product: "Jute Bag", quantity: 1 }] };
   expect((await callToolAs(bilal, "create_order", { ...order, ...sneaky })).isError).toBe(true);

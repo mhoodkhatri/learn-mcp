@@ -9,4 +9,6 @@ BETTER_AUTH_SECRET=replace-with-a-long-random-value
 #                          Both owner files also hold DATABASE_URL_RETAILER=<owner, the same branch of learn-mcp-retailer>
 #                          for `npm run migrate:all` and `migrate:all:step`
 #   .dev.vars.neon-test    NEON_TEST_BRANCH_URL=<owner, step-08-test>   used by `npm test`
+#   .dev.vars.workers-ai   WORKERS_AI_ACCOUNT_ID and WORKERS_AI_API_TOKEN  used by `npm run embed` and `embed:step`
+#                          Don't call it CLOUDFLARE_API_TOKEN: cf would then use it for deploys too.
 #   .dev.vars.production   BETTER_AUTH_SECRET=<another random value>    sent with the first deploy
