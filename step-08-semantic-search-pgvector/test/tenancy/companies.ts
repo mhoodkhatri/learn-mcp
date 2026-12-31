@@ -12,7 +12,7 @@ export interface Company extends TestUser {
   secrets: string[];
 }
 
-/** One customer, product, order, spreadsheet row and settings row. The IDs are 1 in every company, so a guessed ID always exists. */
+/** One customer, product, order, spreadsheet row, settings row and policy rule. The IDs are 1 in every company, so a guessed ID always exists. */
 async function addMarkedData(db: Client, { orgId, name, price }: Company) {
   const run = (sql: string, ...values: unknown[]) => db.query(sql, [orgId, ...values]);
   await run("INSERT INTO customers (org_id, customer_id, name, email, city) VALUES ($1, 1, $2, $3, $4)", `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`);
@@ -26,6 +26,8 @@ async function addMarkedData(db: Client, { orgId, name, price }: Company) {
     `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`, `${name} Hidden Rice`, `${name} Hidden Goods`, String(price),
   );
   await run("INSERT INTO company_settings (org_id, currency, fiscal_year_start_month, sales_threshold) VALUES ($1, 'PKR', 1, $2)", price);
+  await run("INSERT INTO policy_documents (org_id, document_id, title) VALUES ($1, 'discounts', $2)", `${name} Hidden Discounts`);
+  await run("INSERT INTO policy_passages VALUES ($1, 'discounts', 1, $2, array_fill(1, ARRAY[1024])::vector, 'test')", `${name} Hidden Rule`);
 }
 
 /**
@@ -35,7 +37,7 @@ async function addMarkedData(db: Client, { orgId, name, price }: Company) {
 export async function threeCompanies(): Promise<{ ayesha: Company; rashid: Company; xenia: Company }> {
   const make = async (name: string, price: number): Promise<Company> => {
     const user = await signUpAndConnect(name);
-    return { ...user, name, price, secrets: [user.orgId, user.email, `${name}'s company`, `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`, `${name} Hidden Goods`, `${name} Hidden Rice`, String(price)] };
+    return { ...user, name, price, secrets: [user.orgId, user.email, `${name}'s company`, `${name} Hidden Shop`, `shop@${name}.test`, `${name} City`, `${name} Hidden Goods`, `${name} Hidden Rice`, `${name} Hidden Discounts`, `${name} Hidden Rule`, String(price)] };
   };
   const [ayesha, rashid, xenia] = await Promise.all([make("Ayesha", 71013), make("Rashid", 82027), make("Xenia", 93041)]);
   await asOwner(async (db) => {
@@ -51,7 +53,7 @@ export async function threeCompanies(): Promise<{ ayesha: Company; rashid: Compa
 }
 
 /** Every table that holds company data and that the server's own login may read. */
-export const TABLES = ["customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings"];
+export const TABLES = ["customers", "categories", "products", "orders", "order_items", "staging.flat_sales", "company_settings", "policy_documents", "policy_passages"];
 
 /** Everything saved for one company, in both databases and in the sign-in database, as one text. Equal texts mean nothing changed. */
 export async function everythingOf({ orgId }: Company): Promise<string> {

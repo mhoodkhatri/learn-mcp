@@ -11,7 +11,7 @@ const TABLES: [table: string, columns: string][] = [
   ["staging.flat_sales", "sheet_row, order_number, order_date, customer_name, customer_email, customer_city, product_name, category, unit_price, quantity"],
   ["customers", "customer_id, name, email, city"],
   ["categories", "category_id, name"],
-  ["products", "product_id, category_id, name, current_price"],
+  ["products", "product_id, category_id, name, current_price, description, description_embedding, description_model"],
   ["orders", "order_id, order_number, customer_id, order_date"],
   ["order_items", "order_id, product_id, quantity, unit_price"],
 ];

@@ -22,7 +22,7 @@ it("has forced row-level security, with the right policy, on every table except 
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND c.relname <> 'schema_migrations'`),
   );
-  expect(rows).toHaveLength(12);
+  expect(rows).toHaveLength(14);
   const rule = "(org_id = current_setting('app.tenant_id'::text, true))";
   for (const row of rows) {
     expect(row).toEqual({ table: row.table, enabled: true, forced: true, policies: [{ for: "ALL", roles: "{public}", using: rule, check: rule }] });
@@ -55,11 +55,11 @@ it("leaves no way around the policies", async () => {
 
 // ---------- Part 2: try every table as another company ----------
 
-const OTHER = "org_demo"; // it already has rows in every table but tenants and company_settings, which get one below
+const OTHER = "org_demo"; // it already has rows in the sales tables; the others get one below
 const ME = "org_matrix";
 
 // Tries one statement and always undoes it. Returns the error's text, or how many rows it touched.
-// It runs inside Postgres, so twelve tables don't need hundreds of slow trips over the internet.
+// It runs inside Postgres, so fourteen tables don't need hundreds of slow trips over the internet.
 const ATTEMPT = `
   CREATE FUNCTION pg_temp.attempt(statement text) RETURNS text LANGUAGE plpgsql AS $$
   DECLARE touched integer;
@@ -80,6 +80,8 @@ it("keeps another company out of every table, even from the role that owns the t
         WHERE c.relkind = 'r' AND c.relnamespace IN ('public'::regnamespace, 'staging'::regnamespace) ORDER BY c.oid`);
       await db.query(`INSERT INTO tenants (org_id, tier, binding) VALUES ('${OTHER}', 'shared', 'HYPERDRIVE')`);
       await db.query(`INSERT INTO company_settings (org_id, currency, fiscal_year_start_month) VALUES ('${OTHER}', 'USD', 1)`);
+      await db.query(`INSERT INTO policy_documents (org_id, document_id, title) VALUES ('${OTHER}', 'discounts', 'Discounts')`);
+      await db.query(`INSERT INTO policy_passages VALUES ('${OTHER}', 'discounts', 1, 'A rule', array_fill(1, ARRAY[1024])::vector, 'test')`);
       // Give my company a copy of the other company's rows, so "I see only mine" isn't true just because I have none.
       // ORDER BY oid above means tables that others point to come first.
       await db.query(tables.map(({ name }) => `INSERT INTO ${name} SELECT (json_populate_record(t, '{"org_id": "${ME}"}')).* FROM ${name} t WHERE org_id = '${OTHER}'`).join(";"));
@@ -126,7 +128,7 @@ it("keeps another company out of every table, even from the role that owns the t
     }
   });
 
-  expect(results).toHaveLength(12);
+  expect(results).toHaveLength(14);
   for (const result of results) {
     const refused = `new row violates row-level security policy for table "${result.table.replace("staging.", "")}"`;
     expect(result).toEqual({

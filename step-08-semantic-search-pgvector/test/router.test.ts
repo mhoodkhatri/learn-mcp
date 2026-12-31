@@ -146,7 +146,7 @@ it("keeps tiers and connection names out of every tool", () => {
 it("has run the same migrations in both databases", async () => {
   const list = (db: Client) => db.query("SELECT name, checksum FROM schema_migrations ORDER BY name").then(({ rows }) => rows);
   const [shared, dedicated] = await Promise.all([asOwner(list), asRetailerOwner(list)]);
-  expect(shared.at(-1)).toMatchObject({ name: "009_company_settings.sql" });
+  expect(shared.at(-1)).toMatchObject({ name: "010_policies_and_meaning.sql" });
   expect(dedicated).toEqual(shared);
 });
 

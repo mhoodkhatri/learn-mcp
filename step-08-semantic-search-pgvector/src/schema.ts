@@ -5,7 +5,7 @@ import { z } from "zod";
 const TABLES = {
   customers: "One row per customer. Name, email and city are stored here once, so a customer can't have two cities.",
   categories: "One row per product category, so each category's name is spelled in one place.",
-  products: "One row per product, with its category and today's price.",
+  products: "One row per product, with its category, today's price and a one-sentence description. description_embedding is that sentence as numbers, for search by meaning.",
   orders: "One row per order: its number, its date and which customer placed it.",
   order_items:
     "One row per product on an order. unit_price is the price on the day of the sale, a copy kept on purpose, because it must not change when products.current_price does.",
@@ -28,7 +28,9 @@ export async function describeSchema(db: Client, orgId: string): Promise<z.infer
   const names = Object.keys(TABLES);
 
   const columns = await db.query<{ table: string; name: string; type: string }>(
-    `SELECT table_name AS table, column_name AS name, data_type AS type
+    `SELECT table_name AS table, column_name AS name,
+            -- Postgres calls a type from an extension USER-DEFINED here. Its own name, such as vector, says more.
+            CASE data_type WHEN 'USER-DEFINED' THEN udt_name ELSE data_type END AS type
      FROM information_schema.columns
      WHERE table_schema = 'public' AND table_name = ANY($1)
      ORDER BY table_name, ordinal_position`,
