@@ -2,6 +2,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { loadCompany, readPolicy } from "../scripts/embed-policies.ts";
 import { copySampleData } from "../scripts/seed-company.ts";
 import { testEmbedder, type Embedder } from "../src/embeddings.ts";
+import { codesIn } from "../src/search.ts";
 import { callToolAs, signUpAndConnect, type TestUser } from "./auth-helpers.ts";
 import { asOwner } from "./owner-db.ts";
 
@@ -68,6 +69,21 @@ it("finds a product by what it is for, with today's price, and abstains when not
   expect(washing.data).toMatchObject({ currency: "PKR", abstained: false, products_not_searched: 0 });
   expect(washing.data.products[0]).toMatchObject({ product: "Laundry Detergent 2kg", current_price: expect.any(Number) });
   expect(tractor.data).toMatchObject({ abstained: true, products: [] });
+});
+
+it("finds a product by its exact size, which search by meaning misses", async () => {
+  const { data } = await find(sara, "the 950g pack");
+  expect(data).toMatchObject({ abstained: false });
+  expect(data.products[0]).toMatchObject({ product: "Black Tea 950g", similarity: null });
+  // A product is never listed twice, also when it fits by size and by meaning.
+  const names = (await find(sara, "washing powder for clothes, 2kg")).data.products.map((each: { product: string }) => each.product);
+  expect(names[0]).toBe("Laundry Detergent 2kg");
+  expect(new Set(names).size).toBe(names.length);
+});
+
+it("knows a size or code from a plain number", () => {
+  expect(codesIn("Do we sell a 1.5L bottle, or DT-2000?")).toEqual(["1.5L", "DT-2000"]);
+  expect(codesIn("2 drinks for 500 rupees")).toEqual([]);
 });
 
 it("refuses an empty or a very long question", async () => {

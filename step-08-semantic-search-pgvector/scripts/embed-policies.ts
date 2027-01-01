@@ -30,6 +30,20 @@ export function readPolicy(fileName: string, text: string): PolicyDocument {
   return { documentId: basename(fileName, ".md"), title, rules };
 }
 
+/** Reads every document in one folder of policies/. */
+export async function readPolicies(folder: string): Promise<PolicyDocument[]> {
+  const path = join(import.meta.dirname, "..", "policies", basename(folder));
+  const files = (await readdir(path)).filter((file) => file.endsWith(".md")).sort();
+  return Promise.all(files.map(async (file) => readPolicy(file, await readFile(join(path, file), "utf8"))));
+}
+
+/** The embedder that the environment asks for: the test one, or the real model with the token from .dev.vars.workers-ai. */
+export function embedderFromEnv({ EMBEDDER, WORKERS_AI_ACCOUNT_ID, WORKERS_AI_API_TOKEN } = process.env): Embedder {
+  if (EMBEDDER === "test") return testEmbedder;
+  if (!WORKERS_AI_ACCOUNT_ID || !WORKERS_AI_API_TOKEN || WORKERS_AI_API_TOKEN === "PASTE-HERE") throw new Error("Paste your Workers AI token into .dev.vars.workers-ai first.");
+  return cloudflareEmbedder(WORKERS_AI_ACCOUNT_ID, WORKERS_AI_API_TOKEN);
+}
+
 /** Saves the documents, and embeds every product description that has no embedding from this model. All of it, or none of it. */
 export async function loadCompany(db: Client, orgId: string, documents: PolicyDocument[], embedder: Embedder): Promise<{ rules: number; products: number }> {
   const { rows: products } = await db.query<{ product_id: number; description: string }>(
@@ -62,15 +76,11 @@ export async function loadCompany(db: Client, orgId: string, documents: PolicyDo
 // Only when this file is run directly, not when the tests import it.
 if (import.meta.main) {
   const [orgId, folder] = process.argv.slice(2);
-  const { DATABASE_URL, EMBEDDER, WORKERS_AI_ACCOUNT_ID, WORKERS_AI_API_TOKEN } = process.env;
+  const { DATABASE_URL } = process.env;
   try {
     if (!orgId || !folder || !DATABASE_URL?.startsWith("postgres")) throw new Error("Usage: npm run embed -- <company id> <folder in policies/>, for example: npm run embed -- org_demo small-distributor");
-    if (EMBEDDER !== "test" && (!WORKERS_AI_ACCOUNT_ID || !WORKERS_AI_API_TOKEN || WORKERS_AI_API_TOKEN === "PASTE-HERE")) throw new Error("Paste your Workers AI token into .dev.vars.workers-ai first.");
-    const embedder = EMBEDDER === "test" ? testEmbedder : cloudflareEmbedder(WORKERS_AI_ACCOUNT_ID!, WORKERS_AI_API_TOKEN!);
-
-    const path = join(import.meta.dirname, "..", "policies", basename(folder));
-    const files = (await readdir(path)).filter((file) => file.endsWith(".md")).sort();
-    const documents = await Promise.all(files.map(async (file) => readPolicy(file, await readFile(join(path, file), "utf8"))));
+    const embedder = embedderFromEnv();
+    const documents = await readPolicies(folder);
 
     // The company may have a database of its own. Only the shared database knows, exactly as in the server.
     const { rows } = await withDatabase(DATABASE_URL, (db) => db.query<{ binding: string }>("SELECT binding FROM tenants WHERE org_id = $1", [orgId]));

@@ -43,6 +43,7 @@ const runs: [name: string, run: (db: Client) => Promise<unknown>][] = [
   ["list_orders with filters", (db) => listOrders(db, ME, { ...period, customer: "a", product: "a", limit: 50 }, ["2026-12-31", 1])],
   ["search_sales_policy", async (db) => searchPolicies(db, ME, await understand(testEmbedder, "How much discount?"))],
   ["find_products", async (db) => findProducts(db, ME, await understand(testEmbedder, "washing clothes"))],
+  ["find_products by size", async (db) => findProducts(db, ME, await understand(testEmbedder, "the 950g pack"))],
   ["describe_schema", (db) => describeSchema(db, ME)],
   ["create_order", newOrder("Bilal Only Shop", "Jute Bag")],
   ["create_order, unknown customer", newOrder("City Mart", "Jute Bag")],

@@ -1,0 +1,45 @@
+# Asks the 12 questions in evals/retrieval.json after every push that changes step 08, and fails if a score drops.
+# It uses the test embedder and a temporary database, so it needs no secret and costs nothing.
+name: Step 08 retrieval
+
+on:
+  push:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-retrieval.yml"
+
+# The job may read the code, and nothing else.
+permissions:
+  contents: read
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+
+    services:
+      # An empty Postgres with pgvector, the same versions as on Neon. GitHub deletes it after the run.
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18-trixie
+        env:
+          POSTGRES_PASSWORD: only-for-this-run
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+
+    env:
+      DATABASE_URL: postgres://postgres:only-for-this-run@localhost:5432/postgres
+      EMBEDDER: test
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Create the tables
+        run: node scripts/migrate.ts
+      - name: Ask the 12 questions
+        run: npm run eval:retrieval:ci

@@ -1,0 +1,20 @@
+{
+  "must_reach": {
+    "@cf/baai/bge-m3": { "found": 10, "abstained": 2 },
+    "test-lexicon": { "found": 9, "abstained": 1 }
+  },
+  "questions": [
+    { "company": "small-distributor", "question": "How much discount can I give a customer without asking anyone?", "expect": { "document": "discounts", "line": 3, "says": "15%" } },
+    { "company": "small-distributor", "question": "Can I give a brand-new buyer 10% off their first order?", "expect": { "document": "discounts", "line": 5, "says": "5%" } },
+    { "company": "small-distributor", "question": "A shop sent back juice that it already opened. Do we accept it?", "expect": { "document": "returns", "line": 4, "says": "Opened food" } },
+    { "company": "small-distributor", "question": "How long does a shop have to pay us when it buys on credit?", "expect": { "document": "credit-terms", "line": 4, "says": "30 days" } },
+    { "company": "small-distributor", "question": "Who pays for the truck when goods come back?", "expect": { "document": "returns", "line": 6, "says": "customer pays" } },
+    { "company": "small-distributor", "question": "How many days of paid holiday do our staff get?", "expect": "abstain" },
+    { "company": "large-retailer", "question": "How much discount can I give a customer without asking anyone?", "expect": { "document": "discounts", "line": 3, "says": "10%" } },
+    { "company": "large-retailer", "question": "Do new customers get something off their first purchase?", "expect": { "document": "discounts", "line": 5, "says": "no discount" } },
+    { "company": "large-retailer", "question": "The boxes arrived broken. When must the shop tell us?", "expect": { "document": "returns", "line": 5, "says": "at the door" } },
+    { "company": "large-retailer", "question": "When does a shop have to pay its bill?", "expect": { "document": "credit-terms", "line": 4, "says": "15 days" } },
+    { "company": "large-retailer", "question": "What happens if a shop pays late?", "expect": { "document": "credit-terms", "line": 6, "says": "2%" } },
+    { "company": "large-retailer", "question": "What is the password for the office Wi-Fi?", "expect": "abstain" }
+  ]
+}
