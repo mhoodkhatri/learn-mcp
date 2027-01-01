@@ -12,11 +12,11 @@ const rulesOf = (db: Client, orgId: string) =>
 it("loads a company's rules, replaces them with a new version, and leaves another company's alone", async () => {
   await asOwner(async (db) => {
     await loadCompany(db, "org_loader", [document("Old rule one", "Old rule two")], testEmbedder);
-    await loadCompany(db, "org_neighbour", [document("Neighbour's rule")], testEmbedder);
+    await loadCompany(db, "org_next_door", [document("Neighbour's rule")], testEmbedder);
     expect(await loadCompany(db, "org_loader", [document("New rule")], testEmbedder)).toEqual({ rules: 1, products: 0 });
 
     expect(await rulesOf(db, "org_loader")).toEqual([{ line: 3, content: "New rule", embedding_model: "test-lexicon" }]);
-    expect(await rulesOf(db, "org_neighbour")).toEqual([{ line: 3, content: "Neighbour's rule", embedding_model: "test-lexicon" }]);
+    expect(await rulesOf(db, "org_next_door")).toEqual([{ line: 3, content: "Neighbour's rule", embedding_model: "test-lexicon" }]);
   });
 });
 

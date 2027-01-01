@@ -10,6 +10,7 @@
     "deploy": "cf deploy",
     "build": "cf build",
     "connect-neon": "node scripts/connect-neon.ts",
+    "create-hyperdrive": "node scripts/create-hyperdrive.ts",
     "migrate": "node --env-file=.dev.vars.owner-dev scripts/migrate.ts",
     "migrate:step": "node --env-file=.dev.vars.owner-step scripts/migrate.ts",
     "migrate:all": "node --env-file=.dev.vars.owner-dev scripts/migrate-all.ts",

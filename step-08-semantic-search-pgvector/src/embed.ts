@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { realEmbedder, REAL_MODEL, testEmbedder, type Embedder } from "./embeddings.ts";
 
-/** Asks bge-m3 through the AI binding. The binding needs no API key: Cloudflare knows which Worker is asking. */
+/** Asks bge-m3 through Cloudflare's AI connection, env.AI. It needs no API key: Cloudflare knows which Worker is asking. */
 const workersAi = realEmbedder(async (texts) => {
   const answer = await env.AI.run(REAL_MODEL, { text: texts });
   // The model has several kinds of answer. Ours is the one with "data"; anything else fails the check that follows.

@@ -26,7 +26,7 @@ export function checkEmbeddings(answer: unknown, howMany: number): number[][] {
 // How many texts we send in one request. A long document is sent in several.
 const BATCH = 50;
 
-/** The real model. `ask` sends one batch to it: through the AI binding in the server, over the internet in a script. */
+/** The real model. `ask` sends one batch to it: through Cloudflare's AI connection in the server, over the internet in a script. */
 export const realEmbedder = (ask: (texts: string[]) => Promise<unknown>): Embedder => ({
   model: REAL_MODEL,
   async embed(texts) {
