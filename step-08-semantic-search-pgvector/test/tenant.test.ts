@@ -65,7 +65,7 @@ it("has no tool that asks for a company or a user", async () => {
   });
   const line = (await response.text()).split("\n").find((l) => l.startsWith("data: ")) ?? "";
   const { tools } = JSON.parse(line.slice("data: ".length)).result as { tools: { name: string; inputSchema: unknown }[] };
-  expect(tools).toHaveLength(14);
+  expect(tools).toHaveLength(15);
   const fields = tools.flatMap((tool) => fieldNames(tool.inputSchema).map((field) => `${tool.name}.${field}`));
   expect(fields).toContain("create_order.quantity"); // proof that we really look inside lists
   expect(fields.filter((field) => /\.(org|organi[sz]ation|company|tenant|user|member)(_?(id|name|slug))?$/i.test(field))).toEqual([]);

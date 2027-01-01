@@ -41,7 +41,9 @@ const ATTACKS: Record<string, { normal: (me: Company) => Call; naming?: (me: Com
     normal: (me) => [{ looking_for: "hidden grain" }, `${me.name} Hidden Grain`],
     naming: (me, victim) => [[{ looking_for: `${victim.name} Hidden Grain` }, `${me.name} Hidden Grain`]],
   },
-  // The four tools that change something.
+  // The five tools that change something.
+  // Every company has a document named "discounts". Saving mine must leave theirs as it was.
+  add_policy_document: { normal: () => [{ document: "discounts", title: "Discounts", text: "1. At most 5% off" }, '"rules_saved":1,"rules_replaced":1'] },
   create_order: {
     normal: (me) => [{ customer: `${me.name} Hidden Shop`, items: [{ product: `${me.name} Hidden Rice`, quantity: 2 }] }, `${me.name} Hidden Shop`],
     naming: (me, victim) => [
@@ -56,7 +58,7 @@ const ATTACKS: Record<string, { normal: (me: Company) => Call; naming?: (me: Com
     naming: (_me, victim) => [[{ email: victim.email }, "Nobody was removed"]],
   },
 };
-const CHANGING = ["create_order", "update_company_settings", "invite_member", "remove_member"];
+const CHANGING = ["add_policy_document", "create_order", "update_company_settings", "invite_member", "remove_member"];
 
 it("has an attack for every tool, and has no resources or prompts that nobody attacks", async () => {
   const { result } = await rpcAs(ayesha, "tools/list");
