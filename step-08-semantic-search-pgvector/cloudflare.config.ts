@@ -27,10 +27,9 @@ export default defineConfig(({ mode }) => ({
       // The way to the business data: Hyperdrive, which logs in to the step-08 branch of the Neon project learn-mcp-2 as sales_connector.
       // The password is stored inside Hyperdrive. This ID only names the setup, so it isn't a secret.
       // `npm run dev` and the tests skip Hyperdrive and use the connection string in .env or from vitest.config.ts.
-      // TODO before deploying: replace both all-zeros IDs with the step-08 Hyperdrive ones.
-      HYPERDRIVE: bindings.hyperdrive({ id: "00000000000000000000000000000000" }),
+      HYPERDRIVE: bindings.hyperdrive({ id: "d84ab77403ef4a3c97d837f343dd2f42" }),
       // The large retailer's own database: the step-08 branch of the Neon project learn-mcp-retailer, with the same role.
-      HYPERDRIVE_RETAILER: bindings.hyperdrive({ id: "00000000000000000000000000000000" }),
+      HYPERDRIVE_RETAILER: bindings.hyperdrive({ id: "5eb5a617f2014bfea2e13b2140cafe84" }),
       // Cloudflare's AI models. We use one, bge-m3, to turn texts into embeddings (src/embed.ts).
       AI: bindings.ai(),
       // Which embedder the server uses. The tests use a small fake one, so they need no internet for this.
