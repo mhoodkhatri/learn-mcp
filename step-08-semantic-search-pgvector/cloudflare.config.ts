@@ -31,7 +31,8 @@ export default defineConfig(({ mode }) => ({
       // The large retailer's own database: the step-08 branch of the Neon project learn-mcp-retailer, with the same role.
       HYPERDRIVE_RETAILER: bindings.hyperdrive({ id: "5eb5a617f2014bfea2e13b2140cafe84" }),
       // Cloudflare's AI models. We use one, bge-m3, to turn texts into embeddings (src/embed.ts).
-      AI: bindings.ai(),
+      // The model only runs at Cloudflare, so `npm run dev` must call the real one too. This changes nothing in a deploy.
+      AI: bindings.ai({ dev: { remote: true } }),
       // Which embedder the server uses. The tests use a small fake one, so they need no internet for this.
       EMBEDDER: bindings.text(mode === "test" ? "test" : "workers-ai"),
       // A quick copy of each company's settings (src/settings.ts). Neon keeps the real ones.
